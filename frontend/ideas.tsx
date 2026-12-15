@@ -76,20 +76,22 @@ export function Ideas({state,importIds,failed}:Props){
     }catch(e){ failed(e instanceof Error?e.message:"Could not delete the idea.") }
   }
 
+  if(!current) return <section className="empty"><Lightbulb/><h2>No ideas yet</h2>
+    <p>Start an idea to collect a topic, screenshots, outliers and notes in one place.</p>
+    <button className="primary" onClick={create}><Plus/>New idea</button></section>
+
   return <div className="ideas">
     <aside className="idea-list">
-      <button className="primary" onClick={create}><Plus/>New idea</button>
+      <div className="idea-list-head"><h1>Ideas <small>{ideas.length}</small></h1>
+        <button className="primary" onClick={create} aria-label="New idea" title="New idea"><Plus/>New</button></div>
       {ideas.map(i=><button key={i.id} className={i.id===current?.id?"current":""} aria-current={i.id===current?.id||undefined}
         onClick={()=>setOpenId(i.id)}>
         <b>{i.topic.trim()||"Untitled idea"}</b>
         <span>{i.outliers.length||i.shots.length?plural(i.outliers.length,"outlier")+" · "+plural(i.shots.length,"screenshot"):"Empty"}</span>
       </button>)}
     </aside>
-    {current?<IdeaPage key={current.id} idea={current} change={change} remove={()=>remove(current)}
-      videos={state.videos} importIds={importIds} failed={failed}/>:
-      <section className="empty"><Lightbulb/><h2>No ideas yet</h2>
-        <p>Start an idea to collect a topic, screenshots, outliers and notes in one place.</p>
-        <button className="primary" onClick={create}><Plus/>New idea</button></section>}
+    <IdeaPage key={current.id} idea={current} change={change} remove={()=>remove(current)}
+      videos={state.videos} importIds={importIds} failed={failed}/>
   </div>
 }
 
@@ -142,8 +144,9 @@ function IdeaPage({idea,change,remove,videos,importIds,failed}:{idea:Idea,change
     <div className="idea-main">
       <div>
         <div className="eyebrow">Topic</div>
-        <input className="topic" aria-label="Topic" placeholder="Untitled idea" value={idea.topic} autoFocus={!idea.topic}
-          onChange={e=>set({topic:e.target.value})}/>
+        <textarea className="topic" aria-label="Topic" rows={1} placeholder="Untitled idea" value={idea.topic} autoFocus={!idea.topic}
+          onChange={e=>set({topic:e.target.value.replace(/\n/g," ")})}
+          onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();e.currentTarget.blur()}}}/>
         <textarea className="describe" aria-label="Description" rows={1} placeholder="Add a short description or angle"
           value={idea.description} onChange={e=>set({description:e.target.value})}/>
       </div>
