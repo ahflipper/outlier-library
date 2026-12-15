@@ -1,8 +1,9 @@
 import {useEffect, useMemo, useRef, useState, type ReactNode} from "react"
-import {ImagePlus, Lightbulb, Plus, Search, Trash2, VideoOff, X} from "lucide-react"
+import {Download, FileUp, ImagePlus, Lightbulb, Plus, Search, Trash2, VideoOff, X} from "lucide-react"
 import {request, type Idea, type State, type Video} from "./api"
 import {score} from "./library"
 import {readImport} from "./transfer"
+import {fileName, readIdeaFile, toBase64, writeIdeaFile} from "./ideafile"
 
 type Fields = Omit<Idea,"id"|"created"|"updated">
 const blank:Fields = {topic:"",description:"",notes:"",titles:[],thumbnails:[],outliers:[],shots:[]}
@@ -20,10 +21,7 @@ async function shrink(file:Blob):Promise<string>{
   canvas.getContext("2d")!.drawImage(bitmap,0,0,canvas.width,canvas.height)
   bitmap.close()
   const blob=await new Promise<Blob>((done,fail)=>canvas.toBlob(b=>b?done(b):fail(Error("Could not read that image.")),"image/webp",.88))
-  const bytes=new Uint8Array(await blob.arrayBuffer())
-  let text=""
-  for(let i=0;i<bytes.length;i+=0x8000) text+=String.fromCharCode(...bytes.subarray(i,i+0x8000))
-  return btoa(text)
+  return toBase64(new Uint8Array(await blob.arrayBuffer()))
 }
 
 type Props = {state:State, importIds:(ids:string[])=>Promise<boolean>, failed:(message:string)=>void}
@@ -35,6 +33,8 @@ export function Ideas({state,importIds,failed}:Props){
   const timers=useRef(new Map<string,number>())
   const pending=useRef(new Map<string,Idea>())
   const chain=useRef(Promise.resolve())
+  const filePicker=useRef<HTMLInputElement>(null)
+  const [importing,setImporting]=useState(false)
   const current=ideas.find(i=>i.id===openId)??ideas[0]
 
   function persist(id:string){
@@ -76,9 +76,34 @@ export function Ideas({state,importIds,failed}:Props){
     }catch(e){ failed(e instanceof Error?e.message:"Could not delete the idea.") }
   }
 
+  /** Opens a .idea file as a new idea: its screenshots are stored here and its outliers join the Library. */
+  async function importFile(file:File){
+    setImporting(true)
+    try{
+      const data=await readIdeaFile(file)
+      const shots:string[]=[]
+      for(const bytes of data.shots) shots.push((await request<{id:string}>("shot",{data:toBase64(bytes)})).id)
+      const outliers=data.outliers.filter((o,i)=>data.outliers.findIndex(x=>x.id===o.id)===i)
+      const known=new Set(state.videos.map(v=>v.id))
+      const missing=outliers.map(o=>o.id).filter(id=>!known.has(id))
+      if(missing.length) await importIds(missing)
+      const {topic,description,notes,titles,thumbnails}=data
+      const idea=await request<Idea>("idea",{topic,description,notes,titles,thumbnails,outliers,shots})
+      setIdeas(list=>[idea,...list])
+      setOpenId(idea.id)
+    }catch(e){ failed(e instanceof Error?e.message:"Could not import that file.") }
+    finally{ setImporting(false) }
+  }
+  const importButton=<>
+    <button className="import" disabled={importing} onClick={()=>filePicker.current?.click()}>
+      <FileUp/>{importing?"Importing…":"Import .idea file"}</button>
+    <input ref={filePicker} type="file" accept=".idea" hidden aria-label="Choose a .idea file"
+      onChange={e=>{const f=e.target.files?.[0]; e.target.value=""; if(f) importFile(f)}}/>
+  </>
+
   if(!current) return <section className="empty"><Lightbulb/><h2>No ideas yet</h2>
     <p>Start an idea to collect a topic, screenshots, outliers and notes in one place.</p>
-    <button className="primary" onClick={create}><Plus/>New idea</button></section>
+    <div className="row center"><button className="primary" onClick={create}><Plus/>New idea</button>{importButton}</div></section>
 
   return <div className="ideas">
     <aside className="idea-list">
@@ -89,6 +114,7 @@ export function Ideas({state,importIds,failed}:Props){
         <b>{i.topic.trim()||"Untitled idea"}</b>
         <span>{i.outliers.length||i.shots.length?plural(i.outliers.length,"outlier")+" · "+plural(i.shots.length,"screenshot"):"Empty"}</span>
       </button>)}
+      <div className="idea-list-foot">{importButton}</div>
     </aside>
     <IdeaPage key={current.id} idea={current} change={change} remove={()=>remove(current)}
       videos={state.videos} importIds={importIds} failed={failed}/>
@@ -103,6 +129,7 @@ function IdeaPage({idea,change,remove,videos,importIds,failed}:{idea:Idea,change
   const [uploading,setUploading]=useState(0)
   const [viewing,setViewing]=useState<string>()
   const [adding,setAdding]=useState(false)
+  const [saving,setSaving]=useState(false)
   const picker=useRef<HTMLInputElement>(null)
   const library=useMemo(()=>new Map(videos.map(v=>[v.id,v])),[videos])
 
@@ -117,6 +144,18 @@ function IdeaPage({idea,change,remove,videos,importIds,failed}:{idea:Idea,change
       }catch(e){ failed(e instanceof Error?e.message:"Could not add the screenshot.") }
       finally{ setUploading(n=>n-1) }
     }
+  }
+  async function saveFile(){
+    setSaving(true)
+    try{
+      const url=URL.createObjectURL(await writeIdeaFile(latest.current))
+      const link=document.createElement("a")
+      link.href=url
+      link.download=fileName(latest.current.topic)
+      link.click()
+      setTimeout(()=>URL.revokeObjectURL(url),60000)
+    }catch(e){ failed(e instanceof Error?e.message:"Could not save the idea file.") }
+    finally{ setSaving(false) }
   }
   async function addOutliers(ids:string[]){
     const fresh=ids.filter(id=>!latest.current.outliers.some(o=>o.id===id))
@@ -142,13 +181,16 @@ function IdeaPage({idea,change,remove,videos,importIds,failed}:{idea:Idea,change
 
   return <div className="idea">
     <div className="idea-main">
-      <div>
+      <div className="idea-head"><div>
         <div className="eyebrow">Topic</div>
         <textarea className="topic" aria-label="Topic" rows={1} placeholder="Untitled idea" value={idea.topic} autoFocus={!idea.topic}
           onChange={e=>set({topic:e.target.value.replace(/\n/g," ")})}
           onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();e.currentTarget.blur()}}}/>
         <textarea className="describe" aria-label="Description" rows={1} placeholder="Add a short description or angle"
           value={idea.description} onChange={e=>set({description:e.target.value})}/>
+      </div>
+        <button disabled={saving||uploading>0} onClick={saveFile} title="Save this idea and its screenshots as one file you can send">
+          <Download/>{saving?"Saving…":"Save as .idea"}</button>
       </div>
 
       <section onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();addShots([...e.dataTransfer.files])}}>
@@ -158,8 +200,10 @@ function IdeaPage({idea,change,remove,videos,importIds,failed}:{idea:Idea,change
             <button className="card" aria-label="View screenshot" onClick={()=>setViewing(shot)}><img src={"/shot/"+shot} alt=""/></button>
             <button className="icon remove" aria-label="Remove screenshot" onClick={()=>set({shots:idea.shots.filter(s=>s!==shot)})}><X/></button>
           </div>)}
-          {Array.from({length:uploading},(_,i)=><div key={"u"+i} className="shot add">Adding…</div>)}
-          <button className="shot add" onClick={()=>picker.current?.click()}><ImagePlus/>Paste or drop<br/>a screenshot</button>
+          {Array.from({length:uploading},(_,i)=><div key={"u"+i} className="shot adding">Adding screenshot…</div>)}
+        </div>
+        <button className="shot-add" onClick={()=>picker.current?.click()}><ImagePlus/>Paste, drop or choose a screenshot</button>
+        <div>
           <input ref={picker} type="file" accept="image/*" multiple hidden onChange={e=>{addShots([...e.target.files??[]]);e.target.value=""}}/>
         </div>
       </section>
