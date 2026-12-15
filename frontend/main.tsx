@@ -5,7 +5,7 @@ import {useLibrary, shutdown, type Submit, type State} from "./api"
 import {Card, Details} from "./video"
 import {Filters, RefreshStatus, Preferences, Discovery} from "./controls"
 import {defaults, sorts, browse, type Filter, type Sort} from "./library"
-import {TransferButtons} from "./transfer"
+import {TransferMenu} from "./transfer"
 import {decodeIds} from "./code"
 import "./style.css"
 
@@ -40,7 +40,7 @@ function remember(key:string,value:string){
 
 type Client=ReturnType<typeof useLibrary>
 function Gallery({archive,state,client}:{archive:boolean,state:State,client:Client}){
-  const {submit,importIds,busy,notice,failure,offline,setFailure}=client
+  const {submit,busy,notice,failure,offline,setFailure}=client
   const [filter,setFilter]=useState(defaults)
   const [sort,setSort]=useState<Sort>(()=>Object.hasOwn(sorts,preference("sort",""))?preference("sort","") as Sort:"added")
   const [ascending,setAscending]=useState(()=>preference("asc","")==="true")
@@ -110,11 +110,6 @@ function Gallery({archive,state,client}:{archive:boolean,state:State,client:Clie
       </div>
       <button disabled={!available.length} title="Random video above 1× from these results"
         onClick={()=>open(available[Math.floor(Math.random()*available.length)].id)}><Dices/>Random outlier</button>
-      {!archive&&<TransferButtons results={results} busy={busy||offline} failed={setFailure} importIds={async ids=>{
-        const ok=await importIds(ids)
-        if(ok){change(defaults);setSort("added");setAscending(false)}
-        return ok
-      }}/>}
     </div>
     {showFilters&&<Filters f={filter} change={change} clear={()=>change(defaults)}/>}
     {videos.length>0&&<div className="tools">
@@ -182,6 +177,8 @@ function App({closed}:{closed:()=>void}){
         }}><Icon/>{name}</button>
       })}</nav>
       <span className={"connection "+(offline?"off":state?"on":"")}>{offline?"Disconnected":state?"Connected":"Connecting…"}</span>
+      {state&&<TransferMenu results={state.videos.filter(v=>!v.archived)} busy={client.busy||offline}
+        failed={setFailure} importIds={client.importIds}/>}
       <button className="quit" disabled={offline||!state||closing} onClick={close}
         title="Stop the Outlier server on this computer"><Power/>{closing?"Closing…":"Close server"}</button>
     </div></header>

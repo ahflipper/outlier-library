@@ -147,3 +147,6 @@ padding:6px;background:white;border:1px solid var(--line);border-radius:10px;box
 .dropdown .menu span{display:flex;flex-direction:column}
 .dropdown .menu small{margin:0;font-size:12px;font-weight:400}
 .dropdown .menu svg{margin-top:2px}
+.dropdown .menu hr{border:none;border-top:1px solid var(--line);margin:4px 2px}
+header .transfer>button{font-size:13px;padding:6px 10px}
+header .transfer .menu{z-index:30}

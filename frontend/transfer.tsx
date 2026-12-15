@@ -51,8 +51,8 @@ async function copyText(text:string){
   }
 }
 
-/** Export copies the shown videos as a code or YouTube links; Import adds whichever is on the clipboard, skipping duplicates. */
-export function TransferButtons({results,importIds,busy,failed}:{results:Video[],importIds:(ids:string[])=>Promise<boolean>,
+/** Navbar menu: copy the library as a code or YouTube links, or import whichever is on the clipboard, skipping duplicates. */
+export function TransferMenu({results,importIds,busy,failed}:{results:Video[],importIds:(ids:string[])=>Promise<boolean>,
   busy:boolean,failed:(message:string)=>void}){
   const [copied,setCopied]=useState("")
   const [open,setOpen]=useState(false)
@@ -70,6 +70,7 @@ export function TransferButtons({results,importIds,busy,failed}:{results:Video[]
   const count=results.length+" video"+(results.length===1?"":"s")
   async function exportAs(kind:"links"|"code"){
     setOpen(false)
+    if(!results.length) return failed("Your library is empty, so there is nothing to export.")
     const ids=results.map(v=>v.id)
     const text=kind==="code"?encodeIds(ids):ids.map(id=>"https://www.youtube.com/watch?v="+id).join("\n")
     setCopied(await copyText(text)?(kind==="code"?"Code copied":"Links copied")+" ("+count+")":"Copy failed")
@@ -77,6 +78,7 @@ export function TransferButtons({results,importIds,busy,failed}:{results:Video[]
     timer.current=window.setTimeout(()=>setCopied(""),3000)
   }
   async function importLinks(){
+    setOpen(false)
     let text=""
     try{ text=await navigator.clipboard.readText() }
     catch{ return failed("Couldn't read the clipboard. Paste the code or links into the box at the top instead.") }
@@ -85,16 +87,17 @@ export function TransferButtons({results,importIds,busy,failed}:{results:Video[]
     if(!ids.length) return failed("No code or YouTube links on the clipboard. Copy them first, then click Import outliers.")
     await importIds(ids)
   }
-  return <>
-    <div className="dropdown" ref={box}>
-      <button disabled={!results.length} aria-expanded={open} aria-haspopup="menu" className={open?"active":""}
-        onClick={()=>setOpen(!open)} title="Copy the videos shown here"><Upload/>{copied||"Export outliers"}<ChevronDown/></button>
-      {open&&<div className="menu" role="menu">
-        <button role="menuitem" onClick={()=>exportAs("code")}><Hash/><span>Copy as code<small>Short, for sending · {count}</small></span></button>
-        <button role="menuitem" onClick={()=>exportAs("links")}><Clipboard/><span>Copy as YouTube links<small>One per line · {count}</small></span></button>
-      </div>}
-    </div>
-    <button disabled={busy} onClick={importLinks} title="Add the code or YouTube links on your clipboard; videos already saved are skipped">
-      <Download/>Import outliers</button>
-  </>
+  return <div className="dropdown transfer" ref={box}>
+    <button aria-expanded={open} aria-haspopup="menu" className={open?"active":""} onClick={()=>setOpen(!open)}>
+      <Upload/>{copied||"Export"}<ChevronDown/></button>
+    {open&&<div className="menu" role="menu">
+      <button role="menuitem" disabled={!results.length} onClick={()=>exportAs("code")}>
+        <Hash/><span>Copy as code<small>Short, for sending · {count}</small></span></button>
+      <button role="menuitem" disabled={!results.length} onClick={()=>exportAs("links")}>
+        <Clipboard/><span>Copy as YouTube links<small>One per line · {count}</small></span></button>
+      <hr/>
+      <button role="menuitem" disabled={busy} onClick={importLinks}>
+        <Download/><span>Import from clipboard<small>A code or YouTube links · skips duplicates</small></span></button>
+    </div>}
+  </div>
 }
