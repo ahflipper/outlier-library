@@ -1,12 +1,12 @@
 import {createRoot} from "react-dom/client"
 import {useEffect, useMemo, useState} from "react"
-import {ArrowDown, ArrowUp, Check, Compass, Dices, Library, Lightbulb, Archive, Plus, Power, RefreshCw, Search, Settings, SlidersHorizontal, X} from "lucide-react"
-import {useLibrary, shutdown, type Submit, type State} from "./api"
+import {ArrowDown, ArrowUp, Check, Compass, Dices, Download, Library, Lightbulb, Archive, Plus, Power, RefreshCw, Search, Settings, SlidersHorizontal, X} from "lucide-react"
+import {useLibrary, shutdown, type InboxFile, type Submit, type State} from "./api"
 import {Card, Details} from "./video"
 import {Filters, RefreshStatus, Preferences, Discovery} from "./controls"
 import {defaults, sorts, browse, type Filter, type Sort} from "./library"
 import {TransferMenu} from "./transfer"
-import {Ideas} from "./ideas"
+import {Ideas, forget} from "./ideas"
 import {decodeIds} from "./code"
 import "./style.css"
 
@@ -153,6 +153,13 @@ function App({closed}:{closed:()=>void}){
   const client=useLibrary()
   const {state,submit,notice,failure,offline,setFailure,token}=client
   const [section,navigate]=useState<Section>("Library")
+  const [incoming,setIncoming]=useState<InboxFile>()
+  const [handled,setHandled]=useState<string[]>([])
+  const arrived=state?.inbox?.find(f=>!handled.includes(f.key))
+  function dismiss(file:InboxFile){
+    setHandled(h=>[...h,file.key])
+    forget(file.key)
+  }
   const [closing,setClosing]=useState(false)
   async function close(){
     const jobs=state?state.queue.queued+state.queue.running:0
@@ -189,8 +196,17 @@ function App({closed}:{closed:()=>void}){
       {offline&&<div role="alert" className="panel warning">Disconnected. Start Outlier Library from its taskbar button. Reconnecting automatically…</div>}
       {state?<>
         <RefreshStatus key={client.refreshVersion} q={state.queue} submit={submit}/>
+        {arrived&&!incoming&&<section className="panel arrived" role="status">
+          <div><strong>New idea received</strong><div className="muted">{arrived.name.replace(/\.idea$/,"")} · in your Downloads</div></div>
+          <div className="row">
+            <button className="primary" onClick={()=>{setHandled(h=>[...h,arrived.key]);setIncoming(arrived);navigate("Ideas")}}>
+              <Download/>Import</button>
+            <button className="icon" aria-label="Dismiss" title="Don't offer this file again" onClick={()=>dismiss(arrived)}><X/></button>
+          </div>
+        </section>}
         {section==="Settings"?<Preferences settings={state.settings} submit={submit} token={token}/>:
-          section==="Ideas"?<Ideas state={state} importIds={client.importIds} failed={setFailure}/>:
+          section==="Ideas"?<Ideas state={state} importIds={client.importIds} failed={setFailure}
+            incoming={incoming} received={()=>setIncoming(undefined)}/>:
           section==="Discovery"?<Discovery sessions={state.sessions} settings={state.settings} submit={submit}/>:
           <Gallery key={section} archive={section==="Archive"} state={state} client={client}/>}
       </>:!offline&&<div className="empty" role="status">Loading library…</div>}

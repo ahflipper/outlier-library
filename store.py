@@ -9,6 +9,7 @@ from pathlib import Path
 
 from domain import Settings, pending, parse, score, smart_score, qualifies
 from extract import Restricted, ExtractionError, Transient, thumbnail_url
+import share
 
 MIGRATIONS = [
     """
@@ -38,6 +39,9 @@ class Store:
         self.thumbs.mkdir(parents=True, exist_ok=True)
         self.shots = self.root/'shots'
         self.shots.mkdir(exist_ok=True)
+        self.outbox = self.root/'outbox'
+        # A fixture never reads the real Downloads folder.
+        self.downloads = self.root/'downloads' if fixture else share.downloads_folder()
         self.lock = threading.RLock()
         self.clock = clock
         self.extractor = extractor
@@ -140,6 +144,33 @@ class Store:
         used = {s for idea in self.ideas() for s in idea['shots']}
         for name in names - used:
             (self.shots/name).unlink(missing_ok=True)
+
+    def inbox(self):
+        """Received .idea files waiting in Downloads."""
+        return share.received(self.downloads, set(self.get('idea_seen', [])), self.clock())
+
+    def seen_idea(self, key):
+        """Never offer this idea file again: it was imported, sent from here, or dismissed."""
+        seen = [k for k in self.get('idea_seen', []) if k != key][-999:]
+        self.set('idea_seen', seen + [key])
+        return {}
+
+    def received_idea(self, name):
+        return share.read_received(self.downloads, name)
+
+    def outgoing_idea(self, name, data):
+        """Writes the file to send into data/outbox, replacing the last one, and returns its path."""
+        key = share.key_of(data)
+        if not key:
+            raise ValueError('That is not a .idea file.')
+        self.outbox.mkdir(exist_ok=True)
+        for old in self.outbox.glob('*.idea'):
+            old.unlink(missing_ok=True)
+        path = self.outbox/name
+        path.write_bytes(data)
+        with self.tx():
+            self.seen_idea(key)
+        return path
 
     def save_shot(self, data):
         kind = ('png' if data.startswith(b'\x89PNG\r\n\x1a\n') else 'jpg' if data.startswith(b'\xff\xd8\xff')

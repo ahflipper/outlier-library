@@ -23,7 +23,9 @@ from fastapi.staticfiles import StaticFiles
 import base64
 import binascii
 
-from domain import Capture, Control, Discovery, Edit, Idea, IdeaRef, Refresh, Settings, Shot, VideoRef, ID, pending, score
+from domain import (Capture, Control, Discovery, Edit, Idea, IdeaCopy, IdeaKey, IdeaRef, InboxFile, Refresh, Settings, Shot,
+                    VideoRef, ID, pending, score)
+import share
 from extract import Fixture, Youtube, thumbnail_path
 from store import Store
 
@@ -126,7 +128,7 @@ def application(db, port=8765, run_worker=False):
     def state():
         with db.tx():
             data = dict(settings=db.settings.model_dump(), queue=db.queue(), sessions=db.sessions(), videos=db.library(),
-                        ideas=db.ideas())
+                        ideas=db.ideas(), inbox=db.inbox())
         return JSONResponse(data)
 
     @app.get('/api/discovery')
@@ -185,6 +187,24 @@ def application(db, port=8765, run_worker=False):
     def delete_idea(body: IdeaRef):
         with db.tx():
             return db.delete_idea(body.id)
+
+    @app.post('/api/idea/copy')
+    def copy_idea(body: IdeaCopy):
+        try:
+            data = base64.b64decode(body.data, validate=True)
+        except binascii.Error:
+            raise ValueError('The idea could not be read.')
+        share.copy_file(db.outgoing_idea(body.name, data))
+        return {}
+
+    @app.post('/api/inbox/read')
+    def read_inbox(body: InboxFile):
+        return dict(data=base64.b64encode(db.received_idea(body.name)).decode())
+
+    @app.post('/api/inbox/seen')
+    def seen_inbox(body: IdeaKey):
+        with db.tx():
+            return db.seen_idea(body.key)
 
     @app.post('/api/shot')
     def shot(body: Shot):

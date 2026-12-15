@@ -185,3 +185,16 @@ class IdeaRef(Model):
 
 class Shot(Model):
     data: str = Field(min_length=8, max_length=40_000_000)  # base64 image, at most ~30 MB
+
+
+class IdeaCopy(Model):
+    name: str = Field(pattern=r'^[^\\/:*?"<>|\x00-\x1f]{1,120}\.idea$')
+    data: str = Field(min_length=8, max_length=700_000_000)  # base64 .idea file, at most ~500 MB
+
+
+class InboxFile(Model):
+    name: str = Field(pattern=r'^[^\\/:*?"<>|\x00-\x1f]{1,120}\.idea$')
+
+
+class IdeaKey(Model):
+    key: str = Field(pattern=r'^[a-f0-9]{64}$')

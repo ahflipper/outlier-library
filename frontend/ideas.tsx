@@ -1,9 +1,9 @@
 import {useEffect, useMemo, useRef, useState, type ReactNode} from "react"
-import {Download, FileUp, ImagePlus, Lightbulb, Plus, Search, Trash2, VideoOff, X} from "lucide-react"
-import {request, type Idea, type State, type Video} from "./api"
+import {Check, Copy, Download, FileUp, ImagePlus, Lightbulb, Plus, Search, Trash2, VideoOff, X} from "lucide-react"
+import {request, type Idea, type InboxFile, type State, type Video} from "./api"
 import {score} from "./library"
 import {readImport} from "./transfer"
-import {fileName, readIdeaFile, toBase64, writeIdeaFile} from "./ideafile"
+import {fileName, ideaKey, readIdeaFile, toBase64, writeIdeaFile} from "./ideafile"
 
 type Fields = Omit<Idea,"id"|"created"|"updated">
 const blank:Fields = {topic:"",description:"",notes:"",titles:[],thumbnails:[],outliers:[],shots:[]}
@@ -24,9 +24,12 @@ async function shrink(file:Blob):Promise<string>{
   return toBase64(new Uint8Array(await blob.arrayBuffer()))
 }
 
-type Props = {state:State, importIds:(ids:string[])=>Promise<boolean>, failed:(message:string)=>void}
+type Props = {state:State, importIds:(ids:string[])=>Promise<boolean>, failed:(message:string)=>void,
+  incoming?:InboxFile, received:()=>void}
+/** Stops this computer offering the file again (it was imported, sent from here, or dismissed). */
+export const forget=(key:string)=>request("inbox/seen",{key}).catch(()=>undefined)
 
-export function Ideas({state,importIds,failed}:Props){
+export function Ideas({state,importIds,failed,incoming,received}:Props){
   // This page owns the ideas while it is open, so polling never overwrites what you are typing.
   const [ideas,setIdeas]=useState<Idea[]>(state.ideas??[])
   const [openId,setOpenId]=useState<string|undefined>(state.ideas?.[0]?.id)
@@ -77,10 +80,11 @@ export function Ideas({state,importIds,failed}:Props){
   }
 
   /** Opens a .idea file as a new idea: its screenshots are stored here and its outliers join the Library. */
-  async function importFile(file:File){
+  async function importFile(file:Blob){
     setImporting(true)
     try{
       const data=await readIdeaFile(file)
+      const key=ideaKey(new Uint8Array(await file.slice(0,64).arrayBuffer()))
       const shots:string[]=[]
       for(const bytes of data.shots) shots.push((await request<{id:string}>("shot",{data:toBase64(bytes)})).id)
       const outliers=data.outliers.filter((o,i)=>data.outliers.findIndex(x=>x.id===o.id)===i)
@@ -91,9 +95,20 @@ export function Ideas({state,importIds,failed}:Props){
       const idea=await request<Idea>("idea",{topic,description,notes,titles,thumbnails,outliers,shots})
       setIdeas(list=>[idea,...list])
       setOpenId(idea.id)
+      await forget(key)
     }catch(e){ failed(e instanceof Error?e.message:"Could not import that file.") }
     finally{ setImporting(false) }
   }
+  // A file received in Downloads that you chose to import from the banner.
+  const handled=useRef("")
+  useEffect(()=>{
+    if(!incoming||handled.current===incoming.key) return
+    handled.current=incoming.key
+    request<{data:string}>("inbox/read",{name:incoming.name})
+      .then(({data})=>importFile(new Blob([Uint8Array.from(atob(data),c=>c.charCodeAt(0))])),
+        (e:unknown)=>failed(e instanceof Error?e.message:"Could not open that file."))
+      .finally(received)
+  },[incoming]) // eslint-disable-line react-hooks/exhaustive-deps
   const importButton=<>
     <button className="import" disabled={importing} onClick={()=>filePicker.current?.click()}>
       <FileUp/>{importing?"Importing…":"Import .idea file"}</button>
@@ -101,7 +116,8 @@ export function Ideas({state,importIds,failed}:Props){
       onChange={e=>{const f=e.target.files?.[0]; e.target.value=""; if(f) importFile(f)}}/>
   </>
 
-  if(!current) return <section className="empty"><Lightbulb/><h2>No ideas yet</h2>
+  if(!current) return importing?<section className="empty" role="status"><Lightbulb/><h2>Importing idea…</h2></section>:
+    <section className="empty"><Lightbulb/><h2>No ideas yet</h2>
     <p>Start an idea to collect a topic, screenshots, outliers and notes in one place.</p>
     <div className="row center"><button className="primary" onClick={create}><Plus/>New idea</button>{importButton}</div></section>
 
@@ -130,6 +146,7 @@ function IdeaPage({idea,change,remove,videos,importIds,failed}:{idea:Idea,change
   const [viewing,setViewing]=useState<string>()
   const [adding,setAdding]=useState(false)
   const [saving,setSaving]=useState(false)
+  const [copying,setCopying]=useState<""|"busy"|"done">("")
   const picker=useRef<HTMLInputElement>(null)
   const library=useMemo(()=>new Map(videos.map(v=>[v.id,v])),[videos])
 
@@ -145,10 +162,21 @@ function IdeaPage({idea,change,remove,videos,importIds,failed}:{idea:Idea,change
       finally{ setUploading(n=>n-1) }
     }
   }
+  async function copyFile(){
+    setCopying("busy")
+    try{
+      const blob=await writeIdeaFile(latest.current)
+      await request("idea/copy",{name:fileName(latest.current.topic),data:toBase64(new Uint8Array(await blob.arrayBuffer()))})
+      setCopying("done")
+      setTimeout(()=>setCopying(c=>c==="done"?"":c),6000)
+    }catch(e){ setCopying(""); failed(e instanceof Error?e.message:"Could not copy the idea.") }
+  }
   async function saveFile(){
     setSaving(true)
     try{
-      const url=URL.createObjectURL(await writeIdeaFile(latest.current))
+      const blob=await writeIdeaFile(latest.current)
+      forget(ideaKey(new Uint8Array(await blob.slice(0,64).arrayBuffer()))) // so your own Downloads copy isn't offered back to you
+      const url=URL.createObjectURL(blob)
       const link=document.createElement("a")
       link.href=url
       link.download=fileName(latest.current.topic)
@@ -189,8 +217,13 @@ function IdeaPage({idea,change,remove,videos,importIds,failed}:{idea:Idea,change
         <textarea className="describe" aria-label="Description" rows={1} placeholder="Add a short description or angle"
           value={idea.description} onChange={e=>set({description:e.target.value})}/>
       </div>
-        <button disabled={saving||uploading>0} onClick={saveFile} title="Save this idea and its screenshots as one file you can send">
-          <Download/>{saving?"Saving…":"Save as .idea"}</button>
+        <div className="idea-actions">
+          <button className="primary" disabled={copying==="busy"||uploading>0} onClick={copyFile}
+            title="Copy this idea as a file, then press Ctrl+V in a WhatsApp chat to send it">
+            {copying==="done"?<><Check/>Copied! Ctrl+V in WhatsApp</>:<><Copy/>{copying==="busy"?"Copying…":"Copy to send"}</>}</button>
+          <button disabled={saving||uploading>0} onClick={saveFile} title="Save this idea and its screenshots as a .idea file">
+            <Download/>{saving?"Saving…":"Save as .idea"}</button>
+        </div>
       </div>
 
       <section onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();addShots([...e.dataTransfer.files])}}>

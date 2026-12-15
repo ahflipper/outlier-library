@@ -17,6 +17,11 @@ async function sha256(bytes:Uint8Array){
   return new Uint8Array(await crypto.subtle.digest("SHA-256",bytes as BufferSource))
 }
 
+/** The checksum a .idea file carries in its header: the same for every copy of the same file. */
+export function ideaKey(bytes:Uint8Array){
+  return Array.from(bytes.subarray(MAGIC.length+4,MAGIC.length+36),b=>b.toString(16).padStart(2,"0")).join("")
+}
+
 export function toBase64(bytes:Uint8Array){
   let text=""
   for(let i=0;i<bytes.length;i+=0x8000) text+=String.fromCharCode(...bytes.subarray(i,i+0x8000))

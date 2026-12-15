@@ -215,10 +215,12 @@ dialog.picker:not([open]){display:none}
 }
 .idea-head{display:flex;align-items:flex-start;gap:16px}
 .idea-head>div{flex:1;min-width:0}
-.idea-head>button{margin-top:18px}
 .idea-list-foot{margin-top:10px;padding-top:12px;border-top:1px solid var(--line)}
 .idea-list .import,.empty .import{border:none;background:none;color:var(--muted);font-size:13px;padding:6px 0;font-weight:550}
 .idea-list .import:not(:disabled):hover,.empty .import:not(:disabled):hover{background:none;color:var(--accent)}
 .row.center{justify-content:center;margin-top:16px;gap:16px}
 .row.center button{margin-top:0}
-@media(max-width:600px){.shots{grid-template-columns:minmax(0,1fr)}.idea-head{flex-direction:column}.idea-head>button{margin-top:0}}
+@media(max-width:600px){.shots{grid-template-columns:minmax(0,1fr)}.idea-head{flex-direction:column}.idea-actions{margin-top:0;justify-content:flex-start}}
+.idea-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:18px}
+.arrived{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 24px;padding:12px 16px;border-color:#e3b39d;background:#fff8f3}
+.arrived .muted{margin-top:2px}

@@ -12,6 +12,10 @@ On another Windows computer, extract the entire folder first. Use Python 3.11 on
 
 Paste one or more YouTube watch or youtu.be links and press Enter. Open a card for history, notes, used status, archive and individual refresh. Library offers selected and all-active refresh. By default the app skips successful updates from the past 24 hours. Pending entries appear before network processing. Retry failed videos after checking the cause. If the queue pauses, resolve the issue before resuming. There is no automatic refresh of saved videos.
 
+## Share an idea
+
+Open the idea and click **Copy to send**, then press Ctrl+V in a WhatsApp Web (or any chat) conversation and send it as a document. On the other computer, click the file in the chat so it downloads; Outlier shows **New idea received** at the top and imports it in one click. **Save as .idea** and **Import .idea file** do the same by hand. Outliers on their own can be sent as a short code from **Export** in the header.
+
 ## Chrome
 
 1. Open chrome://extensions, enable Developer mode, select **Load unpacked** and choose the **extension** folder beside Start.bat. Pin Outlier Library. For discovery, open its Details and enable **Allow in Incognito**.
