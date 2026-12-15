@@ -1,11 +1,12 @@
 import {createRoot} from "react-dom/client"
 import {useEffect, useMemo, useState} from "react"
-import {ArrowDown, ArrowUp, Check, Compass, Dices, Library, Archive, Plus, Power, RefreshCw, Search, Settings, SlidersHorizontal, X} from "lucide-react"
+import {ArrowDown, ArrowUp, Check, Compass, Dices, Library, Lightbulb, Archive, Plus, Power, RefreshCw, Search, Settings, SlidersHorizontal, X} from "lucide-react"
 import {useLibrary, shutdown, type Submit, type State} from "./api"
 import {Card, Details} from "./video"
 import {Filters, RefreshStatus, Preferences, Discovery} from "./controls"
 import {defaults, sorts, browse, type Filter, type Sort} from "./library"
 import {TransferMenu} from "./transfer"
+import {Ideas} from "./ideas"
 import {decodeIds} from "./code"
 import "./style.css"
 
@@ -28,7 +29,7 @@ function Capture({submit,busy}:{submit:Submit,busy:boolean}){
 
 
 const pageSize=48
-const navigation={Library,Discovery:Compass,Archive,Settings}
+const navigation={Library,Discovery:Compass,Archive,Ideas:Lightbulb,Settings}
 type Section=keyof typeof navigation
 
 function preference(key:string,fallback:string) {
@@ -176,17 +177,20 @@ function App({closed}:{closed:()=>void}){
           navigate(name);setFailure("");window.scrollTo(0,0)
         }}><Icon/>{name}</button>
       })}</nav>
+      <div className="header-actions">
       <span className={"connection "+(offline?"off":state?"on":"")}>{offline?"Disconnected":state?"Connected":"Connecting…"}</span>
       {state&&<TransferMenu results={state.videos.filter(v=>!v.archived)} busy={client.busy||offline}
         failed={setFailure} importIds={client.importIds}/>}
       <button className="quit" disabled={offline||!state||closing} onClick={close}
         title="Stop the Outlier server on this computer"><Power/>{closing?"Closing…":"Close server"}</button>
+      </div>
     </div></header>
     <main className="wrap">
       {offline&&<div role="alert" className="panel warning">Disconnected. Start Outlier Library from its taskbar button. Reconnecting automatically…</div>}
       {state?<>
         <RefreshStatus key={client.refreshVersion} q={state.queue} submit={submit}/>
         {section==="Settings"?<Preferences settings={state.settings} submit={submit} token={token}/>:
+          section==="Ideas"?<Ideas state={state} importIds={client.importIds} failed={setFailure}/>:
           section==="Discovery"?<Discovery sessions={state.sessions} settings={state.settings} submit={submit}/>:
           <Gallery key={section} archive={section==="Archive"} state={state} client={client}/>}
       </>:!offline&&<div className="empty" role="status">Loading library…</div>}

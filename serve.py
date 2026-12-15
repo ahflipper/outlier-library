@@ -20,7 +20,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from domain import Capture, Control, Discovery, Edit, Refresh, Settings, VideoRef, ID, pending, score
+import base64
+import binascii
+
+from domain import Capture, Control, Discovery, Edit, Idea, IdeaRef, Refresh, Settings, Shot, VideoRef, ID, pending, score
 from extract import Fixture, Youtube, thumbnail_path
 from store import Store
 
@@ -122,7 +125,8 @@ def application(db, port=8765, run_worker=False):
     @app.get('/api/state')
     def state():
         with db.tx():
-            data = dict(settings=db.settings.model_dump(), queue=db.queue(), sessions=db.sessions(), videos=db.library())
+            data = dict(settings=db.settings.model_dump(), queue=db.queue(), sessions=db.sessions(), videos=db.library(),
+                        ideas=db.ideas())
         return JSONResponse(data)
 
     @app.get('/api/discovery')
@@ -171,6 +175,31 @@ def application(db, port=8765, run_worker=False):
     def queue(body: Control):
         with db.tx():
             return db.control(body.action)
+
+    @app.post('/api/idea')
+    def idea(body: Idea):
+        with db.tx():
+            return db.save_idea(body)
+
+    @app.post('/api/idea/delete')
+    def delete_idea(body: IdeaRef):
+        with db.tx():
+            return db.delete_idea(body.id)
+
+    @app.post('/api/shot')
+    def shot(body: Shot):
+        try:
+            data = base64.b64decode(body.data, validate=True)
+        except binascii.Error:
+            raise ValueError('The image could not be read.')
+        return db.save_shot(data)
+
+    @app.get('/shot/{name}')
+    def shot_file(name: str):
+        if re.fullmatch(r'[a-f0-9]{16}\.(png|jpg|webp)', name) and (db.shots/name).is_file():
+            kind = name.rsplit('.', 1)[1]
+            return FileResponse(db.shots/name, media_type='image/'+('jpeg' if kind == 'jpg' else kind))
+        return JSONResponse({}, 404)
 
     @app.get('/thumb/{key}')
     def thumb(key: str):

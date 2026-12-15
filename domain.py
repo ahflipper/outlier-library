@@ -155,3 +155,33 @@ class Discovery(Model):
     items: list[Item] | None = Field(None, max_length=500)
     round: int | None = Field(None, ge=1, le=30)
 
+
+
+# Idea Board. Screenshots are stored as files named <16 hex>.<png|jpg|webp>.
+ShotID = Annotated[str, Field(pattern=r'^[a-f0-9]{16}\.(png|jpg|webp)$')]
+IdeaID = r'^[a-f0-9]{16}$'
+Line = Annotated[str, Field(max_length=500)]
+
+
+class IdeaOutlier(Model):
+    id: VideoID
+    note: str = Field('', max_length=2000)
+
+
+class Idea(Model):
+    id: str | None = Field(None, pattern=IdeaID)
+    topic: str = Field('', max_length=300)
+    description: str = Field('', max_length=5000)
+    notes: str = Field('', max_length=100000)
+    titles: list[Line] = Field([], max_length=200)
+    thumbnails: list[Line] = Field([], max_length=200)
+    outliers: list[IdeaOutlier] = Field([], max_length=1000)
+    shots: list[ShotID] = Field([], max_length=300)
+
+
+class IdeaRef(Model):
+    id: str = Field(pattern=IdeaID)
+
+
+class Shot(Model):
+    data: str = Field(min_length=8, max_length=40_000_000)  # base64 image, at most ~30 MB

@@ -24,6 +24,9 @@ MIGRATIONS = [
     CREATE TABLE sessions(id TEXT PRIMARY KEY, doc TEXT);
     CREATE TABLE seen(session TEXT, id TEXT, PRIMARY KEY(session,id));
     CREATE TABLE rejected(id TEXT PRIMARY KEY);
+    """,
+    """
+    CREATE TABLE ideas(id TEXT PRIMARY KEY, doc TEXT NOT NULL);
     """
 ]
 
@@ -33,6 +36,8 @@ class Store:
         self.root = Path(root)
         self.thumbs = self.root/'thumbs'
         self.thumbs.mkdir(parents=True, exist_ok=True)
+        self.shots = self.root/'shots'
+        self.shots.mkdir(exist_ok=True)
         self.lock = threading.RLock()
         self.clock = clock
         self.extractor = extractor
@@ -100,6 +105,50 @@ class Store:
     def save_session(self, session):
         self.sql('INSERT INTO sessions VALUES(?,?) ON CONFLICT(id) DO UPDATE SET doc=excluded.doc',
                  (session['id'], json.dumps(session)))
+
+    def ideas(self):
+        return [json.loads(r[0]) for r in self.sql("SELECT doc FROM ideas ORDER BY rowid DESC")]
+
+    def save_idea(self, body):
+        """Creates an idea when it has no id, else replaces it. Screenshots it no longer uses are deleted."""
+        doc = body.model_dump()
+        now = self.clock()
+        if doc['id']:
+            old = self.one('SELECT doc FROM ideas WHERE id=?', doc['id'])
+            if not old:
+                raise ValueError('This idea was deleted.')
+            old = json.loads(old)
+            doc['created'] = old['created']
+        else:
+            doc['id'] = secrets.token_hex(8)
+            doc['created'] = now
+            old = None
+        doc['updated'] = now
+        self.sql('INSERT INTO ideas VALUES(?,?) ON CONFLICT(id) DO UPDATE SET doc=excluded.doc', (doc['id'], json.dumps(doc)))
+        if old:
+            self.unused_shots(set(old['shots']) - set(doc['shots']))
+        return doc
+
+    def delete_idea(self, key):
+        old = self.one('SELECT doc FROM ideas WHERE id=?', key)
+        self.sql('DELETE FROM ideas WHERE id=?', (key,))
+        if old:
+            self.unused_shots(set(json.loads(old)['shots']))
+        return {}
+
+    def unused_shots(self, names):
+        used = {s for idea in self.ideas() for s in idea['shots']}
+        for name in names - used:
+            (self.shots/name).unlink(missing_ok=True)
+
+    def save_shot(self, data):
+        kind = ('png' if data.startswith(b'\x89PNG\r\n\x1a\n') else 'jpg' if data.startswith(b'\xff\xd8\xff')
+                else 'webp' if data[:4] == b'RIFF' and data[8:12] == b'WEBP' else None)
+        if not kind:
+            raise ValueError('Paste a PNG, JPEG or WebP image.')
+        name = f'{secrets.token_hex(8)}.{kind}'
+        (self.shots/name).write_bytes(data)
+        return dict(id=name)
 
     def capture(self, body):
         added = duplicates = 0

@@ -17,7 +17,12 @@ export type Queue = Record<"queued"|"running"|"completed"|"failed"|"skipped"|"et
 type Session = Record<"started"|"rounds"|"encountered"|"shortlisted"|"analysed"|"saved"|"skipped"|"failed",number> & {
   id:string, status:"active"|"paused"|"stopped"|"complete"
 }
-export type State = {videos:Video[],queue:Queue,settings:Settings,sessions:Session[]}
+export type IdeaOutlier = {id:string, note:string}
+export type Idea = {
+  id:string, topic:string, description:string, notes:string, titles:string[], thumbnails:string[],
+  outliers:IdeaOutlier[], shots:string[], created:number, updated:number
+}
+export type State = {videos:Video[],queue:Queue,settings:Settings,sessions:Session[],ideas:Idea[]}
 
 let token = ""
 async function fetchResult(path:string, data?:unknown):Promise<Response> {
@@ -26,7 +31,7 @@ async function fetchResult(path:string, data?:unknown):Promise<Response> {
     method:data ? "POST" : "GET",
     headers:{...(token && {Authorization:"Bearer "+token}), ...(!!data && {"Content-Type":"application/json"})},
     body:JSON.stringify(data),
-    cache:"no-store", signal:AbortSignal.timeout(10000)
+    cache:"no-store", signal:AbortSignal.timeout(path==="shot"?60000:10000)
   })
   if (result.status===401 || result.status===403) token=""
   if (!result.ok) {
@@ -36,7 +41,7 @@ async function fetchResult(path:string, data?:unknown):Promise<Response> {
   return result
 }
 
-async function request<T>(path:string,data?:unknown):Promise<T>{
+export async function request<T>(path:string,data?:unknown):Promise<T>{
   return (await fetchResult(path,data)).json()
 }
 
