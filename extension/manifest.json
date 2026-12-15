@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "Outlier Library",
+  "description": "Save a YouTube video or review visible homepage recommendations with your local library.",
+  "version": "1.0.0",
+  "incognito": "spanning",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Outlier Library"
+  },
+  "background": {
+    "service_worker": "worker.js",
+    "type": "module"
+  },
+  "commands": {
+    "save-video": {
+      "suggested_key": {"default": "Ctrl+Shift+Y"},
+      "description": "Save the active YouTube video to your local library"
+    }
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src http://127.0.0.1:8765"
+  }
+}

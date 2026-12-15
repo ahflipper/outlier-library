@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Outlier Library</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <h1>Outlier Library</h1>
+    <span id="connection">Connecting…</span>
+  </header>
+  <p id="feedback" role="status"></p>
+  <button id="state" hidden>Reconnect</button>
+  <button id="save" class="primary" disabled>Save video <kbd id="shortcut"></kbd></button>
+  <section>
+    <h2>Discovery</h2>
+    <p id="instructions">Open YouTube Home in Incognito after watching a seed video. Only visible cards are collected.</p>
+    <strong id="progress"></strong>
+    <dl id="counts"></dl>
+    <p id="queue"></p>
+    <div class="actions">
+      <button id="start" class="primary" disabled>Start with visible videos</button>
+      <button id="collect" class="primary" hidden>Collect visible</button>
+      <button id="resume" class="primary" hidden>Resume here</button>
+      <button id="pause" hidden>Pause</button>
+      <button id="stop" hidden>Stop</button>
+    </div>
+  </section>
+  <details id="history" hidden>
+    <summary>Recent sessions</summary>
+    <ol id="sessions"></ol>
+  </details>
+  <details id="pairing">
+    <summary>Pair with library</summary>
+    <form>
+      <label for="token">Paste the token from Library settings</label>
+      <div class="actions">
+        <input id="token" type="password" required maxlength="256" autocomplete="off">
+        <button id="pair" type="submit">Pair</button>
+      </div>
+    </form>
+    <p>Incognito saves and discoveries stay in your local library.</p>
+  </details>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

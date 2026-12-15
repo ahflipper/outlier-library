@@ -1,0 +1,31 @@
+* { box-sizing:border-box }
+[hidden] { display:none !important }
+body { width:360px; margin:0; padding:16px; color:#222522; font:14px/1.45 "Segoe UI",sans-serif }
+header, .actions { display:flex; align-items:center; gap:8px }
+header { justify-content:space-between; margin-bottom:12px }
+h1 { margin:0; font-size:18px; letter-spacing:-.5px }
+h2 { margin:0; font-size:15px }
+#connection { color:#626860; font-size:12px }
+#connection.online, #feedback { color:#186047 }
+#feedback.error, #queue { color:#a23724 }
+p { margin:6px 0 12px; color:#595f59; overflow-wrap:anywhere }
+p:empty, dl:empty { display:none }
+section, details { border-top:1px solid #dedfdb; margin-top:14px; padding-top:12px }
+summary { font-weight:600; cursor:pointer }
+ol { padding:0; list-style:none; font-size:13px; color:#565956 }
+li { margin:4px 0 }
+dl { display:grid; grid-template-columns:repeat(3,1fr); gap:6px 10px; margin:8px 0 14px }
+dt { font-size:12px; color:#626860 }
+dd { margin:0; font-size:15px; font-weight:600 }
+button,input { padding:8px 12px; border:1px solid #d4d7d0; border-radius:6px; color:inherit; background:white; font:inherit }
+button { font-weight:600; cursor:pointer }
+button:hover { background:#f2f4f0 }
+button.primary { background:#215d46; border-color:transparent; flex-grow:1; color:white }
+button.primary:hover { background:#174331 }
+button:disabled { opacity:.5; cursor:default }
+button:focus-visible, input:focus-visible, summary:focus-visible { outline:2px solid #0772ba; outline-offset:2px }
+#save, #state { width:100% }
+#state { margin-bottom:10px }
+kbd { margin-left:6px; font:12px "Segoe UI",sans-serif }
+label { display:block; margin:10px 0 4px }
+input { flex:1; min-width:0 }

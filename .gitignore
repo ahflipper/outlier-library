@@ -1,0 +1,11 @@
+.venv/
+data/
+node_modules/
+__pycache__/
+.pytest_cache/
+*.log
+*.zip
+*.db
+*.db-wal
+*.db-shm
+*.lnk
