@@ -1,7 +1,8 @@
 import {useEffect, useRef, useState} from "react"
-import {Check, Copy, FileUp, Lock, LockOpen, Plus, ScrollText, Trash2} from "lucide-react"
+import {Check, Copy, Eye, FileUp, Lock, LockOpen, Pencil, Plus, ScrollText, Trash2} from "lucide-react"
 import {request, type Guideline, type State} from "./api"
 import {copyText} from "./transfer"
+import {Markdown} from "./markdown"
 
 type Props = {state:State, failed:(message:string)=>void}
 const words=(text:string)=>{const n=text.trim()?text.trim().split(/\s+/).length:0; return n+" word"+(n===1?"":"s")}
@@ -97,6 +98,8 @@ function GuidelinePage({guideline,change,remove,failed,lock}:{guideline:Guidelin
     remove:()=>void,failed:(message:string)=>void,lock:(locked:boolean)=>void}){
   const locked=!!guideline.locked
   const [copied,setCopied]=useState(false)
+  const [preview,setPreview]=useState(false)
+  const formatted=locked||preview
   const timer=useRef<number>(undefined)
   useEffect(()=>()=>clearTimeout(timer.current),[])
   async function copy(){
@@ -110,6 +113,10 @@ function GuidelinePage({guideline,change,remove,failed,lock}:{guideline:Guidelin
       <input className="title-input" aria-label="Guideline name" placeholder="Untitled guideline" value={guideline.name}
         readOnly={locked} onChange={e=>change({...guideline,name:e.target.value})}/>
       <div className="row">
+        {!locked&&<div className="segmented" role="group" aria-label="View">
+          <button className={!preview?"active":""} aria-pressed={!preview} onClick={()=>setPreview(false)}><Pencil/>Edit</button>
+          <button className={preview?"active":""} aria-pressed={preview} onClick={()=>setPreview(true)}><Eye/>Preview</button>
+        </div>}
         <button className="primary" disabled={!guideline.text.trim()} onClick={copy}>
           {copied?<><Check/>Copied</>:<><Copy/>Copy</>}</button>
         <button onClick={()=>lock(!locked)} title={locked?"Allow editing again":"Stop this guideline being edited or deleted"}>
@@ -117,8 +124,10 @@ function GuidelinePage({guideline,change,remove,failed,lock}:{guideline:Guidelin
         {!locked&&<button className="icon" aria-label="Delete guideline" title="Delete guideline" onClick={remove}><Trash2/></button>}
       </div>
     </div>
-    <textarea aria-label="Guideline text" placeholder="Paste or write the guideline here. It saves as you type."
-      readOnly={locked} value={guideline.text} onChange={e=>change({...guideline,text:e.target.value})}/>
+    {formatted?<div className="markdown-page" aria-label="Guideline text">
+        {guideline.text.trim()?<Markdown text={guideline.text}/>:<p className="muted">Nothing written yet.</p>}</div>:
+      <textarea aria-label="Guideline text" placeholder="Paste or write the guideline here. Markdown works: # headings, **bold**, - lists. It saves as you type."
+        value={guideline.text} onChange={e=>change({...guideline,text:e.target.value})}/>}
     <p className="muted">{words(guideline.text)} · {locked?"Locked: unlock to edit or delete":"Saved automatically"}</p>
   </div>
 }
