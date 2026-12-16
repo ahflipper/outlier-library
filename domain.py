@@ -186,6 +186,11 @@ class Guideline(Model):
     locked: bool = False
 
 
+class GuidelineCopy(Model):
+    name: str = Field(pattern=r'^[^\\/:*?"<>|\x00-\x1f]{1,120}\.md$')
+    text: str = Field(max_length=500000)
+
+
 class IdeaRef(Model):
     id: str = Field(pattern=IdeaID)
 

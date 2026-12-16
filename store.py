@@ -206,6 +206,15 @@ class Store:
             self.seen_idea(key)
         return path
 
+    def outgoing_guideline(self, name, text):
+        """Writes a guideline's .md file into data/outbox, replacing the last one sent, and returns its path."""
+        self.outbox.mkdir(exist_ok=True)
+        for old in self.outbox.glob('*.md'):
+            old.unlink(missing_ok=True)
+        path = self.outbox/name
+        path.write_text(text, encoding='utf-8', newline='')
+        return path
+
     def save_shot(self, data):
         kind = ('png' if data.startswith(b'\x89PNG\r\n\x1a\n') else 'jpg' if data.startswith(b'\xff\xd8\xff')
                 else 'webp' if data[:4] == b'RIFF' and data[8:12] == b'WEBP' else None)

@@ -311,6 +311,19 @@ def test_guidelines(db):
     assert not unlocked['locked'] and c.post('/api/guideline/delete', json=dict(id=made['id'])).status_code == 200
 
 
+def test_guideline_copy(db, monkeypatch):
+    import share
+    sent = []
+    monkeypatch.setattr(share, 'copy_file', lambda path, *_: sent.append(path))
+    c = client(db)
+    assert c.post('/api/guideline/copy', json=dict(name='Title.md', text='# Rules\n- **Short**')).status_code == 200
+    assert sent[-1].name == 'Title.md' and sent[-1].read_text(encoding='utf-8') == '# Rules\n- **Short**'
+    assert c.post('/api/guideline/copy', json=dict(name='Ideation prompt.md', text='Ideas')).status_code == 200
+    assert sorted(p.name for p in db.outbox.glob('*.md')) == ['Ideation prompt.md']  # only the latest is kept
+    for bad in ['../x.md', 'a/b.md', 'notes.txt', '.md']:
+        assert c.post('/api/guideline/copy', json=dict(name=bad, text='x')).status_code == 422
+
+
 def test_backup(db,tmp_path):
     add(db,A)
     db.tick()

@@ -23,7 +23,7 @@ from fastapi.staticfiles import StaticFiles
 import base64
 import binascii
 
-from domain import (Capture, Control, Discovery, Edit, Guideline, Idea, IdeaCopy, IdeaKey, IdeaRef, InboxFile, Refresh, Settings, Shot,
+from domain import (Capture, Control, Discovery, Edit, Guideline, GuidelineCopy, Idea, IdeaCopy, IdeaKey, IdeaRef, InboxFile, Refresh, Settings, Shot,
                     VideoRef, ID, pending, score)
 import share
 from extract import Fixture, Youtube, thumbnail_path
@@ -187,6 +187,11 @@ def application(db, port=8765, run_worker=False):
     def guideline(body: Guideline):
         with db.tx():
             return db.save_guideline(body)
+
+    @app.post('/api/guideline/copy')
+    def copy_guideline(body: GuidelineCopy):
+        share.copy_file(db.outgoing_guideline(body.name, body.text), 'Save as .md', 'guideline')
+        return {}
 
     @app.post('/api/guideline/delete')
     def delete_guideline(body: IdeaRef):

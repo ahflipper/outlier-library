@@ -78,16 +78,16 @@ def read_received(folder, name, limit=500 * 2**20):
     return path.read_bytes()
 
 
-def copy_file(path):
+def copy_file(path, fallback='Save as .idea', what='idea'):
     """Puts the file on the Windows clipboard as a file, ready to paste into a chat."""
     if sys.platform != 'win32':
-        raise ValueError('Copying files to the clipboard works on Windows only. Use Save as .idea instead.')
+        raise ValueError(f'Copying files to the clipboard works on Windows only. Use {fallback} instead.')
     env = dict(os.environ, OUTLIER_CLIP=str(path))  # passed as data, never as part of the command
     try:
         done = subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-Command',
                                'Set-Clipboard -LiteralPath $env:OUTLIER_CLIP'],
                               env=env, capture_output=True, timeout=20, creationflags=0x08000000)  # no console window
     except (OSError, subprocess.TimeoutExpired):
-        raise ValueError('Could not copy the idea. Use Save as .idea instead.')
+        raise ValueError(f'Could not copy the {what}. Use {fallback} instead.')
     if done.returncode:
-        raise ValueError('Could not copy the idea. Use Save as .idea instead.')
+        raise ValueError(f'Could not copy the {what}. Use {fallback} instead.')
