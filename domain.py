@@ -135,6 +135,10 @@ class Edit(VideoRef):
     reject: bool = False
 
 
+class Delete(Model):
+    ids: list[VideoID] = Field(min_length=1, max_length=5000)
+
+
 class Refresh(Model):
     ids: list[VideoID] | None = Field(None, max_length=5000)
     force: bool = False

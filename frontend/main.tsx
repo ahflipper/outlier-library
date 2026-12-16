@@ -1,6 +1,6 @@
 import {createRoot} from "react-dom/client"
 import {useEffect, useMemo, useState} from "react"
-import {ArrowDown, ArrowUp, Check, Compass, Dices, Download, Library, Lightbulb, Archive, Plus, ScrollText, Power, RefreshCw, Search, Settings, SlidersHorizontal, X} from "lucide-react"
+import {ArrowDown, ArrowUp, Check, Compass, Dices, Download, Library, Lightbulb, Archive, Plus, ScrollText, Power, RefreshCw, Search, Settings, SlidersHorizontal, Trash2, X} from "lucide-react"
 import {useLibrary, shutdown, type InboxFile, type Submit, type State} from "./api"
 import {Card, Details} from "./video"
 import {Filters, RefreshStatus, Preferences, Discovery} from "./controls"
@@ -99,6 +99,11 @@ function Gallery({archive,state,client}:{archive:boolean,state:State,client:Clie
       select([])
     }
   }
+  async function remove(){
+    const n=checked.length
+    if(!window.confirm(`Delete ${n} video${n===1?"":"s"} from your library? This removes their history and can't be undone.`)) return
+    if(await submit("delete",{ids:checked},`Deleted ${n} video${n===1?"":"s"}`)) select([])
+  }
   function paginate(next:number){
     setPage(next)
     window.scrollTo(0,0)
@@ -138,6 +143,8 @@ function Gallery({archive,state,client}:{archive:boolean,state:State,client:Clie
         <label className="check"><input type="checkbox" checked={allChecked} disabled={!items.length}
           onChange={()=>select(allChecked?checked.filter(i=>!items.some(v=>v.id===i)):[...new Set([...checked,...items.map(v=>v.id)])])}/>Select page</label>
         {checked.length>0&&<button className="text" onClick={()=>select([])}><X/>Clear {checked.length}</button>}
+        {checked.length>0&&<button className="danger" disabled={busy||offline} onClick={remove}>
+          <Trash2/>Delete selected ({checked.length})</button>}
       </>}
       <label className="check"><input type="checkbox" checked={smart} onChange={()=>{
         remember("smart",String(!smart));setSmart(!smart)

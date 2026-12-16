@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from "react"
-import {Archive, ArchiveRestore, Check, ExternalLink, LoaderCircle, MoreHorizontal, RefreshCw, VideoOff, X} from "lucide-react"
+import {Archive, ArchiveRestore, Check, ExternalLink, LoaderCircle, MoreHorizontal, RefreshCw, Trash2, VideoOff, X} from "lucide-react"
 import {type Submit, type Video} from "./api"
 import {age,date,duration,full,rising,score,short,stamp} from "./library"
 
@@ -49,6 +49,7 @@ export function Details({v,submit,close,busy,failure,notice,offline}:ItemProps &
   const ref=useRef<HTMLDialogElement>(null)
   const [force,setForce]=useState(false)
   const [confirm,setConfirm]=useState(false)
+  const [confirmDelete,setConfirmDelete]=useState(false)
   const [draft,setDraft]=useState(v.notes)
   useEffect(()=>{
     const dialog=ref.current!
@@ -99,6 +100,10 @@ export function Details({v,submit,close,busy,failure,notice,offline}:ItemProps &
           {v.archived?<><ArchiveRestore/>Restore</>:<><Archive/>Archive</>}</button>
         {v.source==="discovery"&&<button className="danger" onClick={()=>confirm?edit({reject:true},"Discovery rejected",true):setConfirm(true)}>
           {confirm?"Permanently reject":"Reject"}</button>}
+        <button className="danger" onClick={async()=>{
+          if(!confirmDelete) return setConfirmDelete(true)
+          if(await submit("delete",{ids:[v.id]},"Video deleted")) close()
+        }}><Trash2/>{confirmDelete?"Click again to delete":"Delete"}</button>
       </div>
       {!v.archived&&<div className="row">
         <button onClick={async()=>{if(await submit("refresh",{ids:[v.id],force},"Refresh submitted")) close()}}><RefreshCw/>Refresh video</button>

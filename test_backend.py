@@ -324,6 +324,24 @@ def test_guideline_copy(db, monkeypatch):
         assert c.post('/api/guideline/copy', json=dict(name=bad, text='x')).status_code == 422
 
 
+def test_delete(db):
+    from extract import thumbnail_path
+    add(db,A,B,C)
+    db.tick()
+    advance(db,4)
+    thumbnail_path(db.thumbs, A).write_bytes(b'jpg')
+    db.refresh(Refresh(ids=[A,B],force=True))
+    c = client(db)
+    assert c.post('/api/delete', json=dict(ids=[A,C,A])).json() == {'deleted': 2}
+    assert [v['id'] for v in db.library()] == [B]
+    assert not db.one("SELECT 1 FROM snapshots WHERE id=?", A) and not db.one("SELECT 1 FROM jobs WHERE id IN (?,?)", A, C)
+    assert not thumbnail_path(db.thumbs, A).exists() and db.queue()['skipped'] == 1
+    assert c.post('/api/delete', json=dict(ids=[A])).json() == {'deleted': 0}
+    assert c.post('/api/delete', json=dict(ids=[])).status_code == 422
+    assert c.post('/api/delete', json=dict(ids=['bad'])).status_code == 422
+    assert add(db,A)['added'] == 1  # pasting the link adds it back
+
+
 def test_backup(db,tmp_path):
     add(db,A)
     db.tick()

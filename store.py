@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from domain import Settings, pending, parse, score, smart_score, qualifies
-from extract import Restricted, ExtractionError, Transient, thumbnail_url
+from extract import Restricted, ExtractionError, Transient, thumbnail_path, thumbnail_url
 import share
 
 MIGRATIONS = [
@@ -384,6 +384,25 @@ class Store:
             video.update(body.model_dump(exclude_unset=True, exclude={'reject'}))
             self.save(video)
         return {}
+
+    def delete(self, ids):
+        """Removes videos with their history, queued jobs and thumbnails. Discovery will not add them back;
+        pasting a link adds one again."""
+        deleted = 0
+        for key in dict.fromkeys(ids):
+            if not self.video(key):
+                continue
+            if self.one("SELECT 1 FROM jobs WHERE id=? AND kind='refresh'", key):
+                stats = self.get('batch')
+                stats['skipped'] += 1
+                self.set('batch', stats)
+            self.sql("DELETE FROM jobs WHERE id=?", (key,))  # a running job then finds nothing to save
+            self.sql("DELETE FROM snapshots WHERE id=?", (key,))
+            self.sql("DELETE FROM videos WHERE id=?", (key,))
+            self.sql("INSERT OR IGNORE INTO rejected VALUES(?)", (key,))
+            thumbnail_path(self.thumbs, key).unlink(missing_ok=True)
+            deleted += 1
+        return dict(deleted=deleted)
 
     def queue(self):
         stats = self.get('batch', dict(completed=0, skipped=0, failed=0))
