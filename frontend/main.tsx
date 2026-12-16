@@ -1,12 +1,13 @@
 import {createRoot} from "react-dom/client"
 import {useEffect, useMemo, useState} from "react"
-import {ArrowDown, ArrowUp, Check, Compass, Dices, Download, Library, Lightbulb, Archive, Plus, Power, RefreshCw, Search, Settings, SlidersHorizontal, X} from "lucide-react"
+import {ArrowDown, ArrowUp, Check, Compass, Dices, Download, Library, Lightbulb, Archive, Plus, ScrollText, Power, RefreshCw, Search, Settings, SlidersHorizontal, X} from "lucide-react"
 import {useLibrary, shutdown, type InboxFile, type Submit, type State} from "./api"
 import {Card, Details} from "./video"
 import {Filters, RefreshStatus, Preferences, Discovery} from "./controls"
 import {defaults, sorts, browse, type Filter, type Sort} from "./library"
 import {TransferMenu} from "./transfer"
 import {Ideas, forget} from "./ideas"
+import {Guidelines} from "./guidelines"
 import {decodeIds} from "./code"
 import "./style.css"
 
@@ -29,7 +30,7 @@ function Capture({submit,busy}:{submit:Submit,busy:boolean}){
 
 
 const pageSize=48
-const navigation={Library,Discovery:Compass,Archive,Ideas:Lightbulb,Settings}
+const navigation={Library,Discovery:Compass,Archive,Ideas:Lightbulb,Guidelines:ScrollText,Settings}
 type Section=keyof typeof navigation
 
 function preference(key:string,fallback:string) {
@@ -186,7 +187,7 @@ function App({closed}:{closed:()=>void}){
       })}</nav>
       <div className="header-actions">
       <span className={"connection "+(offline?"off":state?"on":"")}>{offline?"Disconnected":state?"Connected":"Connecting…"}</span>
-      {state&&<TransferMenu results={state.videos.filter(v=>!v.archived)} busy={client.busy||offline}
+      {state&&<TransferMenu results={state.videos.filter(v=>!v.archived)} guidelines={state.guidelines??[]} busy={client.busy||offline}
         failed={setFailure} importIds={client.importIds}/>}
       <button className="quit" disabled={offline||!state||closing} onClick={close}
         title="Stop the Outlier server on this computer"><Power/>{closing?"Closing…":"Close server"}</button>
@@ -207,6 +208,7 @@ function App({closed}:{closed:()=>void}){
         {section==="Settings"?<Preferences settings={state.settings} submit={submit} token={token}/>:
           section==="Ideas"?<Ideas state={state} importIds={client.importIds} failed={setFailure}
             incoming={incoming} received={()=>setIncoming(undefined)}/>:
+          section==="Guidelines"?<Guidelines state={state} failed={setFailure}/>:
           section==="Discovery"?<Discovery sessions={state.sessions} settings={state.settings} submit={submit}/>:
           <Gallery key={section} archive={section==="Archive"} state={state} client={client}/>}
       </>:!offline&&<div className="empty" role="status">Loading library…</div>}

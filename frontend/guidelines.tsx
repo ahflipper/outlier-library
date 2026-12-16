@@ -1,0 +1,111 @@
+import {useEffect, useRef, useState} from "react"
+import {Check, Copy, FileUp, Plus, ScrollText, Trash2} from "lucide-react"
+import {request, type Guideline, type State} from "./api"
+import {copyText} from "./transfer"
+
+type Props = {state:State, failed:(message:string)=>void}
+const words=(text:string)=>{const n=text.trim()?text.trim().split(/\s+/).length:0; return n+" word"+(n===1?"":"s")}
+
+/** Saved instructions (for example AI-written title rules) to paste into an AI alongside exported outliers. */
+export function Guidelines({state,failed}:Props){
+  // This page owns the guidelines while it is open, so polling never overwrites what you are typing.
+  const [list,setList]=useState<Guideline[]>(state.guidelines??[])
+  const [openId,setOpenId]=useState<string|undefined>(state.guidelines?.[0]?.id)
+  const timers=useRef(new Map<string,number>())
+  const pending=useRef(new Map<string,Guideline>())
+  const chain=useRef(Promise.resolve())
+  const filePicker=useRef<HTMLInputElement>(null)
+  const current=list.find(g=>g.id===openId)??list[0]
+
+  function persist(id:string){
+    const g=pending.current.get(id)
+    pending.current.delete(id)
+    timers.current.delete(id)
+    if(!g) return
+    chain.current=chain.current.then(()=>request("guideline",{id,name:g.name,text:g.text}))
+      .then(()=>undefined,(e:unknown)=>failed("Guideline not saved: "+(e instanceof Error?e.message:"try again")))
+  }
+  function change(g:Guideline){
+    setList(all=>all.map(x=>x.id===g.id?g:x))
+    pending.current.set(g.id,g)
+    clearTimeout(timers.current.get(g.id))
+    timers.current.set(g.id,window.setTimeout(()=>persist(g.id),500))
+  }
+  useEffect(()=>{
+    const flush=()=>{ for(const id of [...pending.current.keys()]) persist(id) }
+    window.addEventListener("beforeunload",flush)
+    return ()=>{ window.removeEventListener("beforeunload",flush); for(const t of timers.current.values()) clearTimeout(t); flush() }
+  },[]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function create(name="",text=""){
+    try{
+      const g=await request<Guideline>("guideline",{name,text})
+      setList(all=>[g,...all])
+      setOpenId(g.id)
+    }catch(e){ failed(e instanceof Error?e.message:"Could not create the guideline.") }
+  }
+  async function remove(g:Guideline){
+    if(!window.confirm(`Delete the guideline "${g.name||"Untitled guideline"}"?`)) return
+    clearTimeout(timers.current.get(g.id))
+    pending.current.delete(g.id)
+    try{
+      await chain.current
+      await request("guideline/delete",{id:g.id})
+      setList(all=>all.filter(x=>x.id!==g.id))
+      setOpenId(undefined)
+    }catch(e){ failed(e instanceof Error?e.message:"Could not delete the guideline.") }
+  }
+  async function importFile(file:File){
+    try{ await create(file.name.replace(/\.(txt|md|markdown)$/i,""),await file.text()) }
+    catch{ failed("Could not read that file.") }
+  }
+  const importButton=<>
+    <button className="import" onClick={()=>filePicker.current?.click()}><FileUp/>Import text file</button>
+    <input ref={filePicker} type="file" accept=".txt,.md,.markdown,text/plain" hidden aria-label="Choose a text file"
+      onChange={e=>{const f=e.target.files?.[0]; e.target.value=""; if(f) importFile(f)}}/>
+  </>
+
+  if(!current) return <section className="empty"><ScrollText/><h2>No guidelines yet</h2>
+    <p>Save instructions you give an AI, such as rules for writing titles. Copy one here, or attach it to Export → Copy as JSON for AI.</p>
+    <div className="row center"><button className="primary" onClick={()=>create()}><Plus/>New guideline</button>{importButton}</div></section>
+
+  return <div className="ideas">
+    <aside className="idea-list">
+      <div className="idea-list-head"><h1>Guidelines <small>{list.length}</small></h1>
+        <button className="primary" onClick={()=>create()} aria-label="New guideline" title="New guideline"><Plus/>New</button></div>
+      {list.map(g=><button key={g.id} className={g.id===current.id?"current":""} aria-current={g.id===current.id||undefined}
+        onClick={()=>setOpenId(g.id)}>
+        <b>{g.name.trim()||"Untitled guideline"}</b><span>{g.text.trim()?words(g.text):"Empty"}</span>
+      </button>)}
+      <div className="idea-list-foot">{importButton}</div>
+    </aside>
+    <GuidelinePage key={current.id} guideline={current} change={change} remove={()=>remove(current)} failed={failed}/>
+  </div>
+}
+
+function GuidelinePage({guideline,change,remove,failed}:{guideline:Guideline,change:(g:Guideline)=>void,
+    remove:()=>void,failed:(message:string)=>void}){
+  const [copied,setCopied]=useState(false)
+  const timer=useRef<number>(undefined)
+  useEffect(()=>()=>clearTimeout(timer.current),[])
+  async function copy(){
+    if(!await copyText(guideline.text)) return failed("Copy failed. Select the text and copy it instead.")
+    setCopied(true)
+    clearTimeout(timer.current)
+    timer.current=window.setTimeout(()=>setCopied(false),2500)
+  }
+  return <div className="guideline">
+    <div className="guideline-head">
+      <input className="title-input" aria-label="Guideline name" placeholder="Untitled guideline" value={guideline.name}
+        onChange={e=>change({...guideline,name:e.target.value})}/>
+      <div className="row">
+        <button className="primary" disabled={!guideline.text.trim()} onClick={copy}>
+          {copied?<><Check/>Copied</>:<><Copy/>Copy</>}</button>
+        <button className="icon" aria-label="Delete guideline" title="Delete guideline" onClick={remove}><Trash2/></button>
+      </div>
+    </div>
+    <textarea aria-label="Guideline text" placeholder="Paste or write the guideline here. It saves as you type."
+      value={guideline.text} onChange={e=>change({...guideline,text:e.target.value})}/>
+    <p className="muted">{words(guideline.text)} · Saved automatically</p>
+  </div>
+}

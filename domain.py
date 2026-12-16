@@ -179,6 +179,12 @@ class Idea(Model):
     shots: list[ShotID] = Field([], max_length=300)
 
 
+class Guideline(Model):
+    id: str | None = Field(None, pattern=IdeaID)
+    name: str = Field('', max_length=300)
+    text: str = Field('', max_length=500000)
+
+
 class IdeaRef(Model):
     id: str = Field(pattern=IdeaID)
 

@@ -23,7 +23,7 @@ from fastapi.staticfiles import StaticFiles
 import base64
 import binascii
 
-from domain import (Capture, Control, Discovery, Edit, Idea, IdeaCopy, IdeaKey, IdeaRef, InboxFile, Refresh, Settings, Shot,
+from domain import (Capture, Control, Discovery, Edit, Guideline, Idea, IdeaCopy, IdeaKey, IdeaRef, InboxFile, Refresh, Settings, Shot,
                     VideoRef, ID, pending, score)
 import share
 from extract import Fixture, Youtube, thumbnail_path
@@ -128,7 +128,7 @@ def application(db, port=8765, run_worker=False):
     def state():
         with db.tx():
             data = dict(settings=db.settings.model_dump(), queue=db.queue(), sessions=db.sessions(), videos=db.library(),
-                        ideas=db.ideas(), inbox=db.inbox())
+                        ideas=db.ideas(), inbox=db.inbox(), guidelines=db.guidelines())
         return JSONResponse(data)
 
     @app.get('/api/discovery')
@@ -182,6 +182,16 @@ def application(db, port=8765, run_worker=False):
     def idea(body: Idea):
         with db.tx():
             return db.save_idea(body)
+
+    @app.post('/api/guideline')
+    def guideline(body: Guideline):
+        with db.tx():
+            return db.save_guideline(body)
+
+    @app.post('/api/guideline/delete')
+    def delete_guideline(body: IdeaRef):
+        with db.tx():
+            return db.delete_guideline(body.id)
 
     @app.post('/api/idea/delete')
     def delete_idea(body: IdeaRef):

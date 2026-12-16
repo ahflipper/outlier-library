@@ -29,6 +29,9 @@ MIGRATIONS = [
     """,
     """
     CREATE TABLE ideas(id TEXT PRIMARY KEY, doc TEXT NOT NULL);
+    """,
+    """
+    CREATE TABLE guidelines(id TEXT PRIMARY KEY, doc TEXT NOT NULL);
     """
 ]
 
@@ -139,6 +142,30 @@ class Store:
         self.sql('DELETE FROM ideas WHERE id=?', (key,))
         if old:
             self.unused_shots(set(json.loads(old)['shots']))
+        return {}
+
+    def guidelines(self):
+        return [json.loads(r[0]) for r in self.sql("SELECT doc FROM guidelines ORDER BY rowid DESC")]
+
+    def save_guideline(self, body):
+        """Creates a guideline when it has no id, else replaces it."""
+        doc = body.model_dump()
+        now = self.clock()
+        if doc['id']:
+            old = self.one('SELECT doc FROM guidelines WHERE id=?', doc['id'])
+            if not old:
+                raise ValueError('This guideline was deleted.')
+            doc['created'] = json.loads(old)['created']
+        else:
+            doc['id'] = secrets.token_hex(8)
+            doc['created'] = now
+        doc['updated'] = now
+        self.sql('INSERT INTO guidelines VALUES(?,?) ON CONFLICT(id) DO UPDATE SET doc=excluded.doc',
+                 (doc['id'], json.dumps(doc)))
+        return doc
+
+    def delete_guideline(self, key):
+        self.sql('DELETE FROM guidelines WHERE id=?', (key,))
         return {}
 
     def unused_shots(self, names):

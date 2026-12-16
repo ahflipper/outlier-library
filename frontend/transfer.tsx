@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from "react"
 import {Braces, ChevronDown, ChevronRight, Clipboard, Download, Hash, Upload} from "lucide-react"
-import type {Video} from "./api"
+import type {Guideline, Video} from "./api"
 import {decodeIds, encodeIds} from "./code"
 import {duration} from "./library"
 
@@ -37,7 +37,7 @@ export function readImport(text:string){
   return {ids:[...new Set(ids)],damaged}
 }
 
-async function copyText(text:string){
+export async function copyText(text:string){
   try{
     await navigator.clipboard.writeText(text)
     return true
@@ -71,6 +71,7 @@ export const jsonFields={
 export type JsonField=keyof typeof jsonFields
 const defaultFields:JsonField[]=["title","outlier_score","median_views"]
 const fieldsKey="outlier-json-fields"
+const guidelineKey="outlier-json-guideline"
 
 function savedFields():JsonField[]{
   try{
@@ -89,12 +90,14 @@ export function aiJson(videos:Video[],fields:JsonField[]=defaultFields){
 }
 
 /** Navbar menu: copy the library as a code or YouTube links, or import whichever is on the clipboard, skipping duplicates. */
-export function TransferMenu({results,importIds,busy,failed}:{results:Video[],importIds:(ids:string[])=>Promise<boolean>,
+export function TransferMenu({results,guidelines,importIds,busy,failed}:{results:Video[],guidelines:Guideline[],importIds:(ids:string[])=>Promise<boolean>,
   busy:boolean,failed:(message:string)=>void}){
   const [copied,setCopied]=useState("")
   const [open,setOpen]=useState(false)
   const [picking,setPicking]=useState(false)
   const [fields,setFields]=useState<JsonField[]>(savedFields)
+  const [guidelineId,setGuidelineId]=useState(()=>{try{return localStorage.getItem(guidelineKey)??""}catch{return ""}})
+  const guideline=guidelines.find(g=>g.id===guidelineId&&g.text.trim())
   const timer=useRef<number>(undefined)
   const box=useRef<HTMLDivElement>(null)
   useEffect(()=>()=>clearTimeout(timer.current),[])
@@ -111,11 +114,15 @@ export function TransferMenu({results,importIds,busy,failed}:{results:Video[],im
     setOpen(false)
     if(!results.length) return failed("Your library is empty, so there is nothing to export.")
     const ids=results.map(v=>v.id)
-    const text=kind==="code"?encodeIds(ids):kind==="json"?aiJson(results,fields):ids.map(id=>"https://www.youtube.com/watch?v="+id).join("\n")
+    const text=kind==="code"?encodeIds(ids):kind==="json"?(guideline?guideline.text.trim()+"\n\n---\n\nOutliers (JSON):\n\n":"")+aiJson(results,fields):ids.map(id=>"https://www.youtube.com/watch?v="+id).join("\n")
     const label={code:"Code copied",links:"Links copied",json:"JSON copied"}[kind]
     setCopied(await copyText(text)?label+" ("+count+")":"Copy failed")
     clearTimeout(timer.current)
     timer.current=window.setTimeout(()=>setCopied(""),3000)
+  }
+  function chooseGuideline(id:string){
+    setGuidelineId(id)
+    try{localStorage.setItem(guidelineKey,id)}catch{/* Choice remains in memory. */}
   }
   function toggleField(field:JsonField){
     const next=fields.includes(field)?fields.filter(f=>f!==field):[...fields,field]
@@ -144,10 +151,16 @@ export function TransferMenu({results,importIds,busy,failed}:{results:Video[],im
         <Braces/><span>Copy as JSON for AI<small>Choose fields · {fields.length} selected · {count}</small></span>
         {picking?<ChevronDown className="end"/>:<ChevronRight className="end"/>}</button>
       {picking&&<div className="json-fields">
+        <div className="group">Fields</div>
         {(Object.keys(jsonFields) as JsonField[]).map(f=><label key={f}>
           <input type="checkbox" checked={fields.includes(f)} onChange={()=>toggleField(f)}/>{jsonFields[f].label}</label>)}
+        <div className="group">Guideline</div>
+        <select aria-label="Guideline to include" value={guideline?.id??""} onChange={e=>chooseGuideline(e.target.value)}>
+          <option value="">None</option>
+          {guidelines.filter(g=>g.text.trim()).map(g=><option key={g.id} value={g.id}>{g.name.trim()||"Untitled guideline"}</option>)}
+        </select>
         <button className="primary" disabled={!fields.length} onClick={()=>exportAs("json")}>
-          Copy JSON · {fields.length} field{fields.length===1?"":"s"}</button>
+          Copy {guideline?"guideline + JSON":"JSON"} · {fields.length} field{fields.length===1?"":"s"}</button>
       </div>}
       <hr/>
       <button role="menuitem" disabled={busy} onClick={importLinks}>

@@ -289,6 +289,22 @@ def test_persistence_and_migration(tmp_path):
     last.db.close()
 
 
+def test_guidelines(db):
+    c = client(db)
+    made = c.post('/api/guideline', json=dict(name='Titles', text='Keep it short.')).json()
+    assert made['id'] and made['name'] == 'Titles' and made['created'] == made['updated']
+    db.clock.step(5)
+    saved = c.post('/api/guideline', json=dict(id=made['id'], name='Titles v2', text='Shorter.')).json()
+    assert saved['created'] == made['created'] and saved['updated'] > made['updated']
+    other = c.post('/api/guideline', json=dict(name='Hooks')).json()
+    state = c.get('/api/state').json()['guidelines']
+    assert [g['name'] for g in state] == ['Hooks', 'Titles v2'] and state[1]['text'] == 'Shorter.'
+    assert c.post('/api/guideline/delete', json=dict(id=other['id'])).status_code == 200
+    assert [g['id'] for g in c.get('/api/state').json()['guidelines']] == [made['id']]
+    assert c.post('/api/guideline', json=dict(id=other['id'], name='Gone')).status_code == 400
+    assert c.post('/api/guideline', json=dict(name='x', extra=1)).status_code == 422
+
+
 def test_backup(db,tmp_path):
     add(db,A)
     db.tick()
