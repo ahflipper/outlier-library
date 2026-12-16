@@ -1,7 +1,8 @@
 import {useEffect, useRef, useState} from "react"
-import {Braces, ChevronDown, Clipboard, Download, Hash, Upload} from "lucide-react"
+import {Braces, ChevronDown, ChevronRight, Clipboard, Download, Hash, Upload} from "lucide-react"
 import type {Video} from "./api"
 import {decodeIds, encodeIds} from "./code"
+import {duration} from "./library"
 
 const ID=/^[A-Za-z0-9_-]{11}$/
 const HOSTS=new Set(["youtube.com","www.youtube.com","m.youtube.com","music.youtube.com"])
@@ -51,13 +52,39 @@ async function copyText(text:string){
   }
 }
 
-/** Title, outlier score (views ÷ channel median) and channel median views, highest score first, for pasting into an AI. */
-export function aiJson(videos:Video[]){
-  const outliers=videos.map(v=>({
-    title:v.title,
-    outlier_score:v.raw==null?null:Math.round(v.raw*100)/100,
-    median_views:v.median==null?null:Math.round(v.median)
-  })).sort((a,b)=>(b.outlier_score??-1)-(a.outlier_score??-1))
+const round2=(x:number|null)=>x==null?null:Math.round(x*100)/100
+const whole=(x:number|null)=>x==null?null:Math.round(x)
+/** Fields the JSON for AI export can include, in output order. */
+export const jsonFields={
+  title:{label:"Title",value:(v:Video)=>v.title},
+  outlier_score:{label:"Outlier score",value:(v:Video)=>round2(v.raw)},
+  median_views:{label:"Channel median views",value:(v:Video)=>whole(v.median)},
+  views:{label:"Views",value:(v:Video)=>v.views},
+  smart_score:{label:"Smart score",value:(v:Video)=>round2(v.smart)},
+  channel:{label:"Channel",value:(v:Video)=>v.channel},
+  url:{label:"Link",value:(v:Video)=>v.url},
+  published:{label:"Publish date",value:(v:Video)=>v.published==null?null:new Date(v.published*1000).toISOString().slice(0,10)},
+  duration:{label:"Length",value:(v:Video)=>v.duration==null?null:duration(v.duration)},
+  notes:{label:"Your notes",value:(v:Video)=>v.notes||null},
+  used:{label:"Used",value:(v:Video)=>v.used},
+}
+export type JsonField=keyof typeof jsonFields
+const defaultFields:JsonField[]=["title","outlier_score","median_views"]
+const fieldsKey="outlier-json-fields"
+
+function savedFields():JsonField[]{
+  try{
+    const saved=JSON.parse(localStorage.getItem(fieldsKey)??"null")
+    if(Array.isArray(saved)) return saved.filter((f):f is JsonField=>f in jsonFields)
+  }catch{/* Fall back to the defaults. */}
+  return defaultFields
+}
+
+/** The chosen fields for each video, highest outlier score first, for pasting into an AI. */
+export function aiJson(videos:Video[],fields:JsonField[]=defaultFields){
+  const keys=(Object.keys(jsonFields) as JsonField[]).filter(f=>fields.includes(f))
+  const outliers=[...videos].sort((a,b)=>(b.raw??-1)-(a.raw??-1))
+    .map(v=>Object.fromEntries(keys.map(f=>[f,jsonFields[f].value(v)])))
   return JSON.stringify({outliers},null,2)
 }
 
@@ -66,11 +93,13 @@ export function TransferMenu({results,importIds,busy,failed}:{results:Video[],im
   busy:boolean,failed:(message:string)=>void}){
   const [copied,setCopied]=useState("")
   const [open,setOpen]=useState(false)
+  const [picking,setPicking]=useState(false)
+  const [fields,setFields]=useState<JsonField[]>(savedFields)
   const timer=useRef<number>(undefined)
   const box=useRef<HTMLDivElement>(null)
   useEffect(()=>()=>clearTimeout(timer.current),[])
   useEffect(()=>{
-    if(!open) return
+    if(!open) return setPicking(false)
     const outside=(e:MouseEvent)=>{ if(!box.current?.contains(e.target as Node)) setOpen(false) }
     const escape=(e:KeyboardEvent)=>{ if(e.key==="Escape") setOpen(false) }
     document.addEventListener("mousedown",outside)
@@ -82,11 +111,16 @@ export function TransferMenu({results,importIds,busy,failed}:{results:Video[],im
     setOpen(false)
     if(!results.length) return failed("Your library is empty, so there is nothing to export.")
     const ids=results.map(v=>v.id)
-    const text=kind==="code"?encodeIds(ids):kind==="json"?aiJson(results):ids.map(id=>"https://www.youtube.com/watch?v="+id).join("\n")
+    const text=kind==="code"?encodeIds(ids):kind==="json"?aiJson(results,fields):ids.map(id=>"https://www.youtube.com/watch?v="+id).join("\n")
     const label={code:"Code copied",links:"Links copied",json:"JSON copied"}[kind]
     setCopied(await copyText(text)?label+" ("+count+")":"Copy failed")
     clearTimeout(timer.current)
     timer.current=window.setTimeout(()=>setCopied(""),3000)
+  }
+  function toggleField(field:JsonField){
+    const next=fields.includes(field)?fields.filter(f=>f!==field):[...fields,field]
+    setFields(next)
+    try{localStorage.setItem(fieldsKey,JSON.stringify(next))}catch{/* Choice remains in memory. */}
   }
   async function importLinks(){
     setOpen(false)
@@ -106,8 +140,15 @@ export function TransferMenu({results,importIds,busy,failed}:{results:Video[],im
         <Hash/><span>Copy as code<small>Short, for sending · {count}</small></span></button>
       <button role="menuitem" disabled={!results.length} onClick={()=>exportAs("links")}>
         <Clipboard/><span>Copy as YouTube links<small>One per line · {count}</small></span></button>
-      <button role="menuitem" disabled={!results.length} onClick={()=>exportAs("json")}>
-        <Braces/><span>Copy as JSON for AI<small>Title, outlier score, median views · {count}</small></span></button>
+      <button role="menuitem" aria-expanded={picking} disabled={!results.length} onClick={()=>setPicking(!picking)}>
+        <Braces/><span>Copy as JSON for AI<small>Choose fields · {fields.length} selected · {count}</small></span>
+        {picking?<ChevronDown className="end"/>:<ChevronRight className="end"/>}</button>
+      {picking&&<div className="json-fields">
+        {(Object.keys(jsonFields) as JsonField[]).map(f=><label key={f}>
+          <input type="checkbox" checked={fields.includes(f)} onChange={()=>toggleField(f)}/>{jsonFields[f].label}</label>)}
+        <button className="primary" disabled={!fields.length} onClick={()=>exportAs("json")}>
+          Copy JSON · {fields.length} field{fields.length===1?"":"s"}</button>
+      </div>}
       <hr/>
       <button role="menuitem" disabled={busy} onClick={importLinks}>
         <Download/><span>Import from clipboard<small>A code or YouTube links · skips duplicates</small></span></button>

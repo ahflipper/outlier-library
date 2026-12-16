@@ -151,6 +151,10 @@ padding:6px;background:white;border:1px solid var(--line);border-radius:10px;box
 .dropdown .menu hr{border:none;border-top:1px solid var(--line);margin:4px 2px}
 header .transfer>button{font-size:13px;padding:6px 10px}
 header .transfer .menu{z-index:30}
+.dropdown .menu svg.end{margin-left:auto;color:var(--muted)}
+.json-fields{display:flex;flex-direction:column;gap:2px;margin:0 4px 4px 34px;padding:6px 0 2px;border-left:2px solid var(--line);padding-left:10px}
+.json-fields label{flex-direction:row;align-items:center;gap:8px;padding:3px 2px;font-weight:450;cursor:pointer}
+.dropdown .menu .json-fields button.primary{justify-content:center;align-items:center;margin-top:6px;padding:6px 10px;font-size:13px}
 .ideas{display:grid;grid-template-columns:240px minmax(0,1fr);align-items:stretch;min-height:calc(100vh - 150px)}
 .idea-list{display:flex;flex-direction:column;gap:2px;padding-right:20px;margin-right:32px;border-right:1px solid var(--line)}
 .idea-list-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:14px;margin-bottom:10px;border-bottom:1px solid var(--line)}
