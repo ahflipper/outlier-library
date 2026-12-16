@@ -40,6 +40,25 @@ function remember(key:string,value:string){
   try{localStorage.setItem(key,value)}catch{/* Preferences remain in memory. */}
 }
 
+/** The open tab lives in the address (#guidelines), so a refresh reopens it and Back returns to the previous tab. */
+function sectionFromHash():Section{
+  const name=decodeURIComponent(location.hash.slice(1)).toLowerCase()
+  return (Object.keys(navigation) as Section[]).find(s=>s.toLowerCase()===name)??"Library"
+}
+function useSection():[Section,(next:Section)=>void]{
+  const [section,setSection]=useState<Section>(sectionFromHash)
+  useEffect(()=>{
+    const follow=()=>setSection(sectionFromHash())
+    window.addEventListener("hashchange",follow)
+    return ()=>window.removeEventListener("hashchange",follow)
+  },[])
+  function navigate(next:Section){
+    setSection(next)
+    if(sectionFromHash()!==next) location.hash=next.toLowerCase()
+  }
+  return [section,navigate]
+}
+
 type Client=ReturnType<typeof useLibrary>
 function Gallery({archive,state,client}:{archive:boolean,state:State,client:Client}){
   const {submit,busy,notice,failure,offline,setFailure}=client
@@ -153,7 +172,7 @@ function Gallery({archive,state,client}:{archive:boolean,state:State,client:Clie
 function App({closed}:{closed:()=>void}){
   const client=useLibrary()
   const {state,submit,notice,failure,offline,setFailure,token}=client
-  const [section,navigate]=useState<Section>("Library")
+  const [section,navigate]=useSection()
   const [incoming,setIncoming]=useState<InboxFile>()
   const [handled,setHandled]=useState<string[]>([])
   const arrived=state?.inbox?.find(f=>!handled.includes(f.key))
