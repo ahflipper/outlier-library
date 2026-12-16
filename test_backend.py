@@ -158,10 +158,10 @@ def test_refresh(db):
     add(db,A,B,C)
     assert db.tick()
     assert not db.tick()
-    db.clock.step(14)
-    assert not db.tick()
-    advance(db,1)
-    advance(db)
+    db.clock.step(2.9)
+    assert not db.tick()  # imports wait 3-4 s between videos
+    advance(db,1.1)
+    advance(db,4)
     db.edit(Edit(id=C,archived=True))
     assert db.refresh(Refresh())['skipped'] == 2
     assert db.refresh(Refresh(ids=[B,B,C],force=True))['queued'] == 2

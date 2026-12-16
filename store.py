@@ -1,5 +1,6 @@
 """One writer; network I/O always happens outside database transactions."""
 import json
+import random
 import secrets
 import sqlite3
 import threading
@@ -210,7 +211,9 @@ class Store:
             if job:
                 self.sql("UPDATE jobs SET status='running' WHERE id=?", (job['id'],))
                 self.set('streak', streak+1 if job['kind'] == 'capture' else 0)
-                self.set('next', now + (.2 if self.fixture else self.get('pace', self.settings.interval)))
+                # Imports wait 3-4 s (jittered); refreshes and discovery keep the configured pace.
+                gap = random.uniform(3, 4) if job['kind'] == 'capture' else self.get('pace', self.settings.interval)
+                self.set('next', now + (.2 if self.fixture else gap))
                 return dict(job)
 
     def baseline(self, channel, ttl):
