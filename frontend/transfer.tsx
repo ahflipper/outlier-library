@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from "react"
-import {ChevronDown, Clipboard, Download, Hash, Upload} from "lucide-react"
+import {Braces, ChevronDown, Clipboard, Download, Hash, Upload} from "lucide-react"
 import type {Video} from "./api"
 import {decodeIds, encodeIds} from "./code"
 
@@ -51,6 +51,16 @@ async function copyText(text:string){
   }
 }
 
+/** Title, outlier score (views ÷ channel median) and channel median views, highest score first, for pasting into an AI. */
+export function aiJson(videos:Video[]){
+  const outliers=videos.map(v=>({
+    title:v.title,
+    outlier_score:v.raw==null?null:Math.round(v.raw*100)/100,
+    median_views:v.median==null?null:Math.round(v.median)
+  })).sort((a,b)=>(b.outlier_score??-1)-(a.outlier_score??-1))
+  return JSON.stringify({outliers},null,2)
+}
+
 /** Navbar menu: copy the library as a code or YouTube links, or import whichever is on the clipboard, skipping duplicates. */
 export function TransferMenu({results,importIds,busy,failed}:{results:Video[],importIds:(ids:string[])=>Promise<boolean>,
   busy:boolean,failed:(message:string)=>void}){
@@ -68,12 +78,13 @@ export function TransferMenu({results,importIds,busy,failed}:{results:Video[],im
     return ()=>{document.removeEventListener("mousedown",outside);document.removeEventListener("keydown",escape)}
   },[open])
   const count=results.length+" video"+(results.length===1?"":"s")
-  async function exportAs(kind:"links"|"code"){
+  async function exportAs(kind:"links"|"code"|"json"){
     setOpen(false)
     if(!results.length) return failed("Your library is empty, so there is nothing to export.")
     const ids=results.map(v=>v.id)
-    const text=kind==="code"?encodeIds(ids):ids.map(id=>"https://www.youtube.com/watch?v="+id).join("\n")
-    setCopied(await copyText(text)?(kind==="code"?"Code copied":"Links copied")+" ("+count+")":"Copy failed")
+    const text=kind==="code"?encodeIds(ids):kind==="json"?aiJson(results):ids.map(id=>"https://www.youtube.com/watch?v="+id).join("\n")
+    const label={code:"Code copied",links:"Links copied",json:"JSON copied"}[kind]
+    setCopied(await copyText(text)?label+" ("+count+")":"Copy failed")
     clearTimeout(timer.current)
     timer.current=window.setTimeout(()=>setCopied(""),3000)
   }
@@ -95,6 +106,8 @@ export function TransferMenu({results,importIds,busy,failed}:{results:Video[],im
         <Hash/><span>Copy as code<small>Short, for sending · {count}</small></span></button>
       <button role="menuitem" disabled={!results.length} onClick={()=>exportAs("links")}>
         <Clipboard/><span>Copy as YouTube links<small>One per line · {count}</small></span></button>
+      <button role="menuitem" disabled={!results.length} onClick={()=>exportAs("json")}>
+        <Braces/><span>Copy as JSON for AI<small>Title, outlier score, median views · {count}</small></span></button>
       <hr/>
       <button role="menuitem" disabled={busy} onClick={importLinks}>
         <Download/><span>Import from clipboard<small>A code or YouTube links · skips duplicates</small></span></button>
