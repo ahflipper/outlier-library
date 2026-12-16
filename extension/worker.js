@@ -1,5 +1,5 @@
 import {api, capture} from "./api.mjs";
-import {controller} from "./discovery.mjs";
+import {controller, scanner} from "./discovery.mjs";
 
 const getToken = async () => (await chrome.storage.local.get("token")).token;
 const discovery = controller(chrome, async body => api(await getToken(), "discovery", body));
@@ -11,6 +11,7 @@ function serialize(task) {
   tail = result.catch(() => {});
   return result;
 }
+const scans = scanner(chrome, discovery, serialize);
 
 async function handle({action, token, tabId, sessionId}) {
   if (action === "pair") {
@@ -19,15 +20,22 @@ async function handle({action, token, tabId, sessionId}) {
   } else if (action === "save") {
     return await capture(await getToken(), await chrome.tabs.get(tabId));
   } else if (["start","collect","pause","resume","stop"].includes(action)) {
-    await discovery.run(action, tabId, sessionId);
+    const session = await discovery.run(action, tabId, sessionId);
+    // Start and Resume hand over to auto-scan, which keeps scrolling after the popup closes.
+    if (["start","resume"].includes(action) && session?.status === "active") void scans.scan(tabId, session.id);
+  } else if (action === "scan") {
+    const {session, bound} = await discovery.state(tabId);
+    if (!bound || session?.status !== "active" || session.id !== sessionId) throw Error("Session changed. Reconnect to see its current state.");
+    void scans.scan(tabId, session.id);
   } else if (action !== "state") {
     throw Error("Unknown action.");
   }
-  return await discovery.state(tabId);
+  return {...await discovery.state(tabId), scanning:scans.scanning(tabId), scanError:scans.error(tabId)};
 }
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (sender.id !== chrome.runtime.id || sender.url !== chrome.runtime.getURL("popup.html")) return;
+  // Auto-scan is started after the serialized step returns, so it never blocks the queue it uses.
   serialize(() => handle(message)).then(data => reply({data}), e => reply({error:e.message}));
   return true;
 });

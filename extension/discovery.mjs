@@ -4,9 +4,10 @@ import {home} from "./api.mjs";
 export const pendingAnalysis = session =>
   session?.status === "complete" && session.encountered > session.saved + session.skipped + session.failed;
 
-// Serialized by executeScript; must be completely self-contained.
-// Do not inspect page internals, cookies or off-screen metadata.
-export function collectVisible(limit) {
+// Serialized by executeScript; must be completely self-contained. Do not inspect page internals or cookies.
+// With loaded set, every rendered card the feed has loaded counts, not only those on screen, so auto-scan
+// picks up everything it scrolled past. Hidden cards are always ignored.
+export function collectVisible(limit, loaded = false) {
   if (!["www.youtube.com","youtube.com","m.youtube.com"].includes(location.hostname)
       || location.protocol !== "https:" || location.port || location.pathname !== "/") return null;
   const picks = new Map();
@@ -14,7 +15,8 @@ export function collectVisible(limit) {
   function visible(el) {
     if (el.checkVisibility && !el.checkVisibility({opacityProperty:true, visibilityProperty:true})) return false;
     const r = el.getBoundingClientRect();
-    return r.width > 0 && r.height > 0 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth;
+    return r.width > 0 && r.height > 0
+      && (loaded || r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth);
   }
   for (const a of document.querySelectorAll("a[href]")) {
     if (picks.size >= limit) break;
@@ -78,7 +80,7 @@ export function controller(chrome, request) {
     const allowStop = action === "stop" && pendingAnalysis(session);
     if (action === "start" ? open : !(open || allowStop) || session.id !== sessionId)
       throw Error("Session changed. Reconnect to see its current state.");
-    if (["pause", "stop"].includes(action)) {
+    if (["pause", "stop", "finish"].includes(action)) {
       const updated = await request({action, id:session.id});
       await storage.remove("binding");
       return updated;
@@ -96,7 +98,7 @@ export function controller(chrome, request) {
     let items;
     try {
       [{result:items}] = await chrome.scripting.executeScript({
-        target:{tabId}, func:collectVisible, args:[Math.min(settings.candidates,500)]
+        target:{tabId}, func:collectVisible, args:[1000, true]
       });
     } catch {
       throw Error("Reopen the extension on the YouTube homepage to grant access.");
@@ -112,4 +114,59 @@ export function controller(chrome, request) {
     return updated;
   }
   return {state,run,closed};
+}
+
+// Serialized by executeScript; must be completely self-contained. Jumps to the end of the feed, which makes
+// YouTube load the next batch of recommendations.
+export function scrollDown() {
+  const page = document.scrollingElement || document.documentElement;
+  scrollTo({top: page.scrollHeight, behavior: "instant"});
+  return page.scrollHeight;
+}
+
+/** Auto-scan: scrolls the bound homepage tab, waits for new cards to load, then collects, until the session
+ * ends, is paused or stopped, or the tab is no longer usable. Each step is serialized with other operations. */
+export function scanner(chrome, discovery, serialize, wait = ms => new Promise(done => setTimeout(done, ms))) {
+  const running = new Set();
+  const errors = new Map();
+  async function scan(tabId, sessionId) {
+    if (running.has(tabId)) return;
+    running.add(tabId);
+    errors.delete(tabId);
+    try {
+      let empty = 0, stale = 0, seen = -1;
+      for (;;) {
+        const {session, bound} = await serialize(() => discovery.state(tabId));
+        if (!bound || session?.id !== sessionId || session.status !== "active") break;
+        await chrome.scripting.executeScript({target:{tabId}, func:scrollDown, args:[]});
+        await wait(2500 + Math.random() * 1000);  // let YouTube load the next cards
+        try {
+          const updated = await serialize(() => discovery.run("collect", tabId, sessionId));
+          empty = 0;
+          if (updated.status !== "active") break;
+          // Three rounds without a single new video means the feed has run out: finish, keeping what was found.
+          stale = updated.encountered === seen ? stale + 1 : 0;
+          seen = updated.encountered;
+          if (stale >= 3) {
+            await serialize(() => discovery.run("finish", tabId, sessionId));
+            break;
+          }
+        } catch (e) {
+          // A screen of ads or loading placeholders is skipped; three in a row ends the scan.
+          if (!/No visible/.test(e.message) || ++empty >= 3) throw e;
+        }
+      }
+    } catch (e) {
+      await serialize(async () => {
+        const {session, bound} = await discovery.state(tabId);
+        if (!bound || session?.id !== sessionId || session.status !== "active") return;  // you paused or stopped it
+        errors.set(tabId, /homepage|Cannot access|No tab|frame/i.test(e.message)
+          ? "Auto-scan paused: keep the YouTube Home tab open and in front, then Resume." : e.message);
+        await discovery.run("pause", tabId, session.id);
+      }).catch(() => errors.set(tabId, e.message));
+    } finally {
+      running.delete(tabId);
+    }
+  }
+  return {scan, scanning: tabId => running.has(tabId), error: tabId => errors.get(tabId) || ""};
 }

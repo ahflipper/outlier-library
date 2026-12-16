@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-import {controller, collectVisible} from "../extension/discovery.mjs";
+import {controller, collectVisible, scanner, scrollDown} from "../extension/discovery.mjs";
 
 test("unpacked MV3 package has no persistent page access or unrelated permissions", async () => {
   const manifest = JSON.parse(await readFile(new URL("../extension/manifest.json", import.meta.url)));
@@ -46,9 +46,11 @@ function fixture() {
         case "pause": s.status = "paused"; break;
         case "resume": s.status = "active"; break;
         case "stop": s.status = "stopped"; break;
+        case "finish": s.status = "complete"; break;
         case "collect":
           assert.equal(body.round, s.rounds + 1);
           s.rounds++;
+          s.encountered = (s.encountered ?? 0) + (state.fresh ? state.fresh(s.rounds) : body.items.length);
           if (s.rounds === state.settings.rounds) s.status = "complete";
           break;
         default: throw Error("Unknown action");
@@ -79,7 +81,7 @@ test("one bounded injection per explicit round, service worker recreation retain
   const worker = newWorker();
   const {id} = await worker.run("start",42);
   assert.deepEqual(calls,[{action:"start"},{action:"collect",id,round:1,items:state.cards}]);
-  assert.deepEqual(scripts,[{target:{tabId:42},func:collectVisible,args:[19]}]);
+  assert.deepEqual(scripts,[{target:{tabId:42},func:collectVisible,args:[1000,true]}]);
   const revived = newWorker();
   assert.equal((await revived.state(42)).bound,true);
   assert.equal((await revived.state(43)).bound,false);
@@ -141,4 +143,69 @@ test("stop outstanding analyses after collecting the final round", async () => {
   await assert.rejects(worker.run("collect",1,id), /Session changed/);
   assert.equal((await worker.run("stop",1,id)).status,"stopped");
   assert.equal(scripts.length,1);
+});
+
+const serial = () => { let tail = Promise.resolve(); return task => { const r = tail.then(task); tail = r.catch(() => {}); return r; }; };
+
+test("auto-scan scrolls, waits and collects every round until the session completes", async () => {
+  const {newWorker, calls, scripts, state} = fixture();
+  state.settings.rounds = 4;
+  const worker = newWorker(), waits = [];
+  const scans = scanner({scripting:{executeScript:spec => { scripts.push(spec); return spec.func === scrollDown ? [{result:true}] : [{result:state.cards}]; }}},
+    worker, serial(), async ms => { waits.push(ms); });
+  const {id} = await worker.run("start", 7);
+  await scans.scan(7, id);
+  assert.equal(state.session.status, "complete");
+  assert.deepEqual(calls.map(c => c.round ?? c.action), ["start", 1, 2, 3, 4]);
+  assert.equal(scripts.filter(s => s.func === scrollDown).length, 3);
+  assert.ok(waits.length === 3 && waits.every(ms => ms >= 2500 && ms <= 3500));
+  assert.equal(scans.scanning(7), false);
+  assert.equal(scans.error(7), "");
+});
+
+test("auto-scan stops when paused, and pauses itself if the tab is no longer usable", async () => {
+  const {newWorker, state} = fixture();
+  state.settings.rounds = 9;
+  const worker = newWorker();
+  let rounds = 0;
+  const scans = scanner({scripting:{executeScript:async () => [{result:true}]}}, worker, serial(), async () => {
+    if (++rounds === 2) await worker.run("pause", 1, state.session.id);
+  });
+  const {id} = await worker.run("start", 1);
+  await scans.scan(1, id);
+  assert.equal(state.session.status, "paused");
+  assert.equal(state.session.rounds, 2);  // the paused round is not collected
+  assert.equal(scans.error(1), "");  // pausing yourself is not an error
+  await worker.run("resume", 1, id);
+  state.tab = {...state.tab, active:false};
+  await scans.scan(1, id);
+  assert.equal(state.session.status, "paused");
+  assert.match(scans.error(1), /keep the YouTube Home tab open/);
+});
+
+test("auto-scan skips up to two empty screens, then reports the third", async () => {
+  const {newWorker, state} = fixture();
+  state.settings.rounds = 9;
+  const worker = newWorker();
+  const scans = scanner({scripting:{executeScript:async () => [{result:true}]}}, worker, serial(), async () => {});
+  const {id} = await worker.run("start", 1);
+  state.cards = [];
+  await scans.scan(1, id);
+  assert.equal(state.session.rounds, 1);
+  assert.match(scans.error(1), /No visible/);
+  assert.equal(state.session.status, "paused");
+});
+
+test("auto-scan finishes by itself once the feed stops loading new videos", async () => {
+  const {newWorker, calls, state} = fixture();
+  state.settings.rounds = 50;
+  state.fresh = round => round <= 3 ? 20 : 0;  // the feed runs dry after three rounds
+  const worker = newWorker();
+  const scans = scanner({scripting:{executeScript:async () => [{result:1}]}}, worker, serial(), async () => {});
+  const {id} = await worker.run("start", 1);
+  await scans.scan(1, id);
+  assert.equal(state.session.status, "complete");
+  assert.equal(state.session.rounds, 6);  // three productive rounds, then three with nothing new
+  assert.equal(calls.at(-1).action, "finish");
+  assert.equal(scans.error(1), "");
 });

@@ -55,9 +55,9 @@ class Settings(Model):
     days: int = Field(90, ge=0, le=36500)
     samples: int = Field(20, ge=5, le=20)
     minimum: int = Field(5, ge=5, le=20)
-    rounds: int = Field(6, ge=1, le=30)
-    candidates: int = Field(100, ge=1, le=500)
-    extractions: int = Field(25, ge=1, le=200)
+    rounds: int = Field(20, ge=1, le=100)
+    candidates: int = Field(300, ge=1, le=1000)
+    extractions: int = Field(200, ge=1, le=500)
     interval: int = Field(15, ge=10, le=3600)
     ttl: int = Field(24, ge=1, le=168)
     retries: int = Field(2, ge=0, le=4)
@@ -135,6 +135,11 @@ class Edit(VideoRef):
     reject: bool = False
 
 
+class Review(Model):
+    ids: list[VideoID] = Field(min_length=1, max_length=5000)
+    action: Literal['add', 'dismiss']
+
+
 class Delete(Model):
     ids: list[VideoID] = Field(min_length=1, max_length=5000)
 
@@ -154,10 +159,10 @@ class Item(VideoRef):
 
 
 class Discovery(Model):
-    action: Literal['start','pause','resume','stop','collect']
+    action: Literal['start','pause','resume','stop','collect','finish']
     id: str | None = Field(None, pattern=r'^[a-f0-9]{16}$')
-    items: list[Item] | None = Field(None, max_length=500)
-    round: int | None = Field(None, ge=1, le=30)
+    items: list[Item] | None = Field(None, max_length=1000)
+    round: int | None = Field(None, ge=1, le=100)
 
 
 

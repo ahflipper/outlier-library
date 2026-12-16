@@ -323,7 +323,7 @@ function AddOutliers({videos,chosen,add,close}:{videos:Video[],chosen:string[],a
   const [error,setError]=useState("")
   const found=useMemo(()=>{
     const q=query.trim().toLowerCase()
-    return videos.filter(v=>!v.archived&&(!q||[v.title,v.channel,v.id].some(t=>t?.toLowerCase().includes(q))))
+    return videos.filter(v=>!v.archived&&!v.review&&(!q||[v.title,v.channel,v.id].some(t=>t?.toLowerCase().includes(q))))
       .sort((a,b)=>(b.raw??-1)-(a.raw??-1)).slice(0,60)
   },[videos,query])
   async function paste(){

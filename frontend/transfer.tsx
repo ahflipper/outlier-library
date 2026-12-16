@@ -59,6 +59,7 @@ export const jsonFields={
   title:{label:"Title",value:(v:Video)=>v.title},
   outlier_score:{label:"Outlier score",value:(v:Video)=>round2(v.raw)},
   median_views:{label:"Channel median views",value:(v:Video)=>whole(v.median)},
+  average_views:{label:"Channel average views",value:(v:Video)=>whole(v.mean)},
   views:{label:"Views",value:(v:Video)=>v.views},
   smart_score:{label:"Smart score",value:(v:Video)=>round2(v.smart)},
   channel:{label:"Channel",value:(v:Video)=>v.channel},

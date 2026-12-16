@@ -17,7 +17,9 @@ ROOT = Path(__file__).resolve().parent.parent
 @pytest.fixture(scope="session")
 def browser():
     with sync_playwright() as driver:
-        chromium = driver.chromium.launch(headless=True)
+        # OUTLIER_TEST_BROWSER runs the suite in an installed Chromium-based browser instead of Playwright's own.
+        path = os.environ.get("OUTLIER_TEST_BROWSER")
+        chromium = driver.chromium.launch(headless=True, **({"executable_path": path} if path else {}))
         yield chromium
         chromium.close()
 
@@ -59,7 +61,12 @@ class Server:
 
     def stop(self):
         if self.process and self.process.poll() is None:
-            self.process.terminate()
+            if os.name == "nt":
+                # The venv python.exe is a launcher with the real interpreter as its child; end both, or the
+                # child can still hold library.db open when the temporary folder is deleted.
+                subprocess.run(["taskkill", "/F", "/T", "/PID", str(self.process.pid)], capture_output=True)
+            else:
+                self.process.terminate()
             self.process.wait(timeout=10)
 
 

@@ -76,7 +76,7 @@ def test_loading_untrusted_and_missing(page):
     card = page.locator("article")
     expect(card.locator(".title")).to_have_text(video["title"])
     expect(card.locator(".title svg")).to_have_count(0)
-    expect(card.locator(".muted")).to_have_text("— views · Date unknown · — median")
+    expect(card.locator(".muted")).to_have_text(["— views · Date unknown", "— median · — avg"])
     expect(card.get_by_label("No thumbnail")).to_be_visible()
     state["videos"][0].update(raw=1000000.12, views=9000000000000, median=88888888, duration=88888)
     expect(card.locator(".cover b")).to_have_text("1M×")

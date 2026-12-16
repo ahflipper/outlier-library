@@ -82,7 +82,7 @@ function Gallery({archive,state,client}:{archive:boolean,state:State,client:Clie
     select([])
   }
   function open(next?:string){setFailure(""); setId(next)}
-  const videos=useMemo(()=>state.videos.filter(v=>v.archived===archive),[state.videos,archive])
+  const videos=useMemo(()=>state.videos.filter(v=>v.archived===archive&&!v.review),[state.videos,archive])
   const results=useMemo(()=>browse(videos,filter,sort,ascending),[videos,filter,sort,ascending])
   const numPages=Math.ceil(results.length/pageSize)
   const current=Math.max(1,Math.min(page,numPages))
@@ -180,6 +180,7 @@ function App({closed}:{closed:()=>void}){
   const client=useLibrary()
   const {state,submit,notice,failure,offline,setFailure,token}=client
   const [section,navigate]=useSection()
+  const waiting=state?.videos.filter(v=>v.review).length??0
   const [incoming,setIncoming]=useState<InboxFile>()
   const [handled,setHandled]=useState<string[]>([])
   const arrived=state?.inbox?.find(f=>!handled.includes(f.key))
@@ -209,11 +210,11 @@ function App({closed}:{closed:()=>void}){
         const Icon=navigation[name]
         return <button key={name} aria-current={section===name?"page":undefined} onClick={()=>{
           navigate(name);setFailure("");window.scrollTo(0,0)
-        }}><Icon/>{name}</button>
+        }}><Icon/>{name}{name==="Discovery"&&waiting>0&&<span className="badge" aria-hidden="true" title={waiting+" found outliers to review"}>{waiting}</span>}</button>
       })}</nav>
       <div className="header-actions">
       <span className={"connection "+(offline?"off":state?"on":"")}>{offline?"Disconnected":state?"Connected":"Connecting…"}</span>
-      {state&&<TransferMenu results={state.videos.filter(v=>!v.archived)} guidelines={state.guidelines??[]} busy={client.busy||offline}
+      {state&&<TransferMenu results={state.videos.filter(v=>!v.archived&&!v.review)} guidelines={state.guidelines??[]} busy={client.busy||offline}
         failed={setFailure} importIds={client.importIds}/>}
       <button className="quit" disabled={offline||!state||closing} onClick={close}
         title="Stop the Outlier server on this computer"><Power/>{closing?"Closing…":"Close server"}</button>
@@ -235,7 +236,7 @@ function App({closed}:{closed:()=>void}){
           section==="Ideas"?<Ideas state={state} importIds={client.importIds} failed={setFailure}
             incoming={incoming} received={()=>setIncoming(undefined)}/>:
           section==="Guidelines"?<Guidelines state={state} failed={setFailure}/>:
-          section==="Discovery"?<Discovery sessions={state.sessions} settings={state.settings} submit={submit}/>:
+          section==="Discovery"?<Discovery sessions={state.sessions} settings={state.settings} submit={submit} videos={state.videos} busy={client.busy||offline}/>:
           <Gallery key={section} archive={section==="Archive"} state={state} client={client}/>}
       </>:!offline&&<div className="empty" role="status">Loading library…</div>}
     </main>

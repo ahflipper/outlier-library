@@ -7,7 +7,8 @@ export type Video = Omit<Observation,"at"> & {
   channel_url:string|null, thumbnail:string|null, published:Metric, duration:Metric, median:Metric,
   mean:Metric, sample:Metric, confidence:string|null, peak:Metric, added:number, refreshed:Metric,
   source:"manual"|"extension"|"discovery", status:"pending"|"ready"|"error",
-  notes:string, error:string|null, used:boolean, archived:boolean, fresh:boolean, snapshots:Observation[]
+  notes:string, error:string|null, used:boolean, archived:boolean, fresh:boolean, snapshots:Observation[],
+  review?:boolean
 }
 export type Settings = Record<"multiplier"|"min_views"|"days"|"samples"|"minimum"|"rounds"|"candidates"|
   "extractions"|"interval"|"ttl"|"retries",number>

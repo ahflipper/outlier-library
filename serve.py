@@ -23,7 +23,7 @@ from fastapi.staticfiles import StaticFiles
 import base64
 import binascii
 
-from domain import (Capture, Control, Delete, Discovery, Edit, Guideline, GuidelineCopy, Idea, IdeaCopy, IdeaKey, IdeaRef, InboxFile, Refresh, Settings, Shot,
+from domain import (Capture, Control, Delete, Discovery, Review, Edit, Guideline, GuidelineCopy, Idea, IdeaCopy, IdeaKey, IdeaRef, InboxFile, Refresh, Settings, Shot,
                     VideoRef, ID, pending, score)
 import share
 from extract import Fixture, Youtube, thumbnail_path
@@ -167,6 +167,11 @@ def application(db, port=8765, run_worker=False):
     def refresh(body: Refresh):
         with db.tx():
             return db.refresh(body)
+
+    @app.post('/api/review')
+    def review(body: Review):
+        with db.tx():
+            return db.review(body)
 
     @app.post('/api/delete')
     def delete(body: Delete):

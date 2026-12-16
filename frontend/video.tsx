@@ -3,7 +3,7 @@ import {Archive, ArchiveRestore, Check, ExternalLink, LoaderCircle, MoreHorizont
 import {type Submit, type Video} from "./api"
 import {age,date,duration,full,rising,score,short,stamp} from "./library"
 
-function Cover({v}:{v:Video}){
+export function Cover({v}:{v:Video}){
   const [broken,setBroken]=useState(false)
   return <div className="cover">
     {v.thumbnail&&!broken?<img src={v.thumbnail} alt="" loading="lazy" onError={()=>setBroken(true)}/>:
@@ -27,7 +27,8 @@ export function Card({v,submit,selected,toggle,open,smart,showRising,now}:ItemPr
     <button className="icon more" aria-label={"Actions for "+label} onClick={open}><MoreHorizontal/></button>
     <div className="channel">{v.channel||"Channel unknown"}</div>
     {v.status==="pending"?<span>Pending</span>:<>
-      <div className="muted">{short(v.views)} views · <span title={date(v.published)}>{age(v.published,now)}</span> · {short(v.median)} median</div>
+      <div className="muted">{short(v.views)} views · <span title={date(v.published)}>{age(v.published,now)}</span></div>
+      <div className="muted">{short(v.median)} median · {short(v.mean)} avg</div>
       <div className="flags">
         {v.fresh&&<strong>New</strong>}{v.used&&<span>Used</span>}
         {v.confidence==="low"&&<span>Low confidence</span>}
@@ -74,7 +75,7 @@ export function Details({v,submit,close,busy,failure,notice,offline}:ItemProps &
       <div><dt>Peak</dt><dd>{score(v.peak)}</dd></div>
       <div><dt>Smart score</dt><dd>{score(v.smart)}</dd></div>
       <div><dt>Channel median</dt><dd>{full(v.median)}</dd></div>
-      <div><dt>Channel mean</dt><dd>{full(v.mean)}</dd></div>
+      <div><dt>Channel average</dt><dd>{full(v.mean)}</dd></div>
       <div><dt>Samples</dt><dd>{full(v.sample)}</dd></div>
       <div><dt>Confidence</dt><dd>{v.confidence||"—"}</dd></div>
       <div><dt>Source</dt><dd>{v.source}</dd></div>

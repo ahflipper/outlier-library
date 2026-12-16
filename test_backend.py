@@ -142,7 +142,7 @@ def test_shutdown(db):
 
 
 @pytest.mark.parametrize('override',[dict(minimum=4),dict(samples=6,minimum=7),dict(interval=9),dict(ttl=0),
-                                     dict(days=-1),dict(rounds=31),dict(multiplier=0),dict(extractions=201),
+                                     dict(days=-1),dict(rounds=101),dict(multiplier=0),dict(extractions=501),
                                      dict(candidates=0),dict(retries=5),dict(min_views=True),dict(unknown=2)])
 def test_settings(db, override):
     assert client(db).post('/api/settings',json=override).status_code == 422
@@ -430,6 +430,24 @@ def test_discovery(db):
     assert db.video(A)['source'] == 'manual'
 
 
+def test_discovery_review(db):
+    c = client(db)
+    sid = c.post('/api/discovery', json=dict(action='start')).json()['id']
+    c.post('/api/discovery', json=dict(action='collect', id=sid, round=1, items=[dict(id=A), dict(id=B), dict(id=C)]))
+    db.tick(); advance(db); advance(db)
+    found = [v['id'] for v in db.library() if v.get('review')]
+    assert sorted(found) == sorted([A, B, C]) and all(db.video(k)['fresh'] for k in found)
+    db.refresh(Refresh())  # refresh all leaves videos waiting for review alone
+    assert not db.one("SELECT 1 FROM jobs WHERE kind='refresh'")
+    assert c.post('/api/review', json=dict(ids=[A, B], action='add')).json() == {'count': 2}
+    assert not db.video(A)['review'] and not db.video(B)['review'] and db.video(A)['source'] == 'discovery'
+    assert c.post('/api/review', json=dict(ids=[A, C], action='dismiss')).json() == {'count': 1}  # A was already added
+    assert db.video(A) and not db.video(C) and db.one("SELECT 1 FROM rejected WHERE id=?", C)
+    assert c.post('/api/review', json=dict(ids=[A], action='keep')).status_code == 422
+    add(db, 'DDDDDDDDDDD')
+    assert db.video('DDDDDDDDDDD').get('review') is None  # pasted links skip review
+
+
 def test_discovery_budgets_and_stop(db):
     db.set('settings',dict(rounds=2,candidates=3,extractions=1))
     sid = db.discovery(Discovery(action='start'))['id']
@@ -441,6 +459,18 @@ def test_discovery_budgets_and_stop(db):
     sid = db.discovery(Discovery(action='start'))['id']
     state = db.discovery(Discovery(action='collect',id=sid,round=1,items=[dict(id=A,views=1),dict(id=B)]))
     assert state['status'] == 'complete' and state['encountered'] == 1 and not db.tick()
+
+
+def test_discovery_finish_keeps_analyses(db):
+    sid = db.discovery(Discovery(action='start'))['id']
+    db.discovery(Discovery(action='collect', id=sid, round=1, items=[{'id':A}, {'id':B}]))
+    assert db.discovery(Discovery(action='finish', id=sid))['status'] == 'complete'
+    assert db.one("SELECT count(*) FROM jobs WHERE kind='discovery'") == 2  # unlike stop, nothing is dropped
+    db.tick()
+    db.clock.step(2.9)
+    assert not db.tick()  # discoveries are analysed 3-4 s apart
+    advance(db, 1.1)
+    assert db.session(sid)['analysed'] == 2
 
 
 def test_session_restart_and_manual_priority(db):

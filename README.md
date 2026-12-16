@@ -21,7 +21,8 @@ Open the idea and click **Copy to send**, then press Ctrl+V in a WhatsApp Web (o
 1. Open chrome://extensions, enable Developer mode, select **Load unpacked** and choose the **extension** folder beside Start.bat. Pin Outlier Library. For discovery, open its Details and enable **Allow in Incognito**.
 2. Copy the pairing token from the app’s Settings. Paste it into the extension popup and select **Pair**. Keep this token private.
 3. On a YouTube watch page, click **Save video** or press **Ctrl+Shift+Y**. If unavailable, assign it at chrome://extensions/shortcuts.
-4. For discovery, watch your seed in Incognito, return to YouTube Home, then open the popup and choose **Start with visible videos**. Scroll or refresh yourself. Reopen the popup and choose **Collect visible** per round. Pause, resume or stop as needed. Incognito saves and session records persist locally.
+4. For discovery, watch your seed in Incognito, return to YouTube Home, then open the popup and choose **Start auto-scan**. It keeps scrolling to the end of the feed so YouTube loads more, collecting every video it loads, until no new videos appear for three rounds or the Rounds/Candidates limits in Settings are reached; keep the tab open and in front (the popup can close). Pause, resume or stop as needed.
+5. Outliers it finds wait in the app's **Discovery** tab (the number beside the tab) under **Review found outliers**. Choose **Add** to put one in your Library, or **Dismiss** so discovery never offers it again; **Select all** works for both. Incognito saves and session records persist locally.
 
 ## Maintenance
 

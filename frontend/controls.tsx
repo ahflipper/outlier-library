@@ -1,7 +1,8 @@
-import {useState} from "react"
-import {Check, Clipboard, Eye, EyeOff, Pause, Play, Square, X} from "lucide-react"
-import type {State,Settings,Submit,Queue} from "./api"
-import {stamp, type Filter} from "./library"
+import {useMemo, useState} from "react"
+import {Check, Clipboard, Eye, EyeOff, Pause, Play, Plus, Square, X} from "lucide-react"
+import type {State,Settings,Submit,Queue,Video} from "./api"
+import {Cover} from "./video"
+import {age, short, stamp, type Filter} from "./library"
 
 export function Filters({f,change,clear}:{f:Filter,change:(part:Partial<Filter>)=>void,clear:()=>void}){
   const input=(label:string,name:keyof Filter,type="number")=>
@@ -90,7 +91,7 @@ export function Preferences({settings,submit,token}:{settings:Settings,submit:Su
       </section>
       <section className="panel"><h2>Session limits</h2>
         <div className="fields">
-          {field("rounds","Rounds",1,30)}{field("candidates","Candidates",1,500)}{field("extractions","Extractions",1,200)}
+          {field("rounds","Rounds",1,100)}{field("candidates","Candidates",1,1000)}{field("extractions","Extractions",1,500)}
         </div>
       </section>
       <section className="panel"><h2>Extraction queue</h2>
@@ -105,13 +106,61 @@ export function Preferences({settings,submit,token}:{settings:Settings,submit:Su
   </div>
 }
 
-export function Discovery({sessions,settings,submit}:{sessions:State["sessions"],settings:Settings,submit:Submit}){
+/** Outliers found by auto-scan wait here until you add them to the library or dismiss them. */
+function Review({videos,sessions,submit,busy}:{videos:Video[],sessions:State["sessions"],submit:Submit,busy:boolean}){
+  const waiting=useMemo(()=>videos.filter(v=>v.review).sort((a,b)=>(b.raw??-1)-(a.raw??-1)),[videos])
+  const [picked,setPicked]=useState<string[]>([])
+  const chosen=picked.filter(id=>waiting.some(v=>v.id===id))
+  const all=waiting.length>0&&chosen.length===waiting.length
+  const checking=sessions.filter(s=>s.status!=="stopped").reduce((n,s)=>n+Math.max(0,s.shortlisted-s.analysed),0)
+  const now=Date.now()/1000
+  const plural=(n:number)=>n+" video"+(n===1?"":"s")
+  async function act(ids:string[],action:"add"|"dismiss"){
+    if(action==="dismiss"&&ids.length>1&&!window.confirm(`Dismiss ${plural(ids.length)}? Discovery won't offer them again.`)) return
+    if(await submit("review",{ids,action},(action==="add"?"Added ":"Dismissed ")+plural(ids.length)+(action==="add"?" to your library":"")))
+      setPicked(p=>p.filter(id=>!ids.includes(id)))
+  }
+  const targets=chosen.length?chosen:waiting.map(v=>v.id)
+  return <section className="review">
+    <div className="review-head">
+      <h2>Review found outliers <span>{waiting.length} waiting</span></h2>
+      {waiting.length>0&&<div className="row">
+        <label className="check"><input type="checkbox" checked={all} onChange={()=>setPicked(all?[]:waiting.map(v=>v.id))}/>Select all</label>
+        <button className="primary" disabled={busy} onClick={()=>act(targets,"add")}>
+          <Plus/>{chosen.length?`Add selected (${chosen.length})`:"Add all to library"}</button>
+        <button className="danger" disabled={busy} onClick={()=>act(targets,"dismiss")}>
+          <X/>{chosen.length?`Dismiss selected (${chosen.length})`:"Dismiss all"}</button>
+      </div>}
+    </div>
+    {checking>0&&<p className="muted">Checking {plural(checking)} from your scans. Outliers appear here as they're found.</p>}
+    {!waiting.length?<p className="muted">Nothing to review yet. Run <b>Start auto-scan</b> in the extension and found outliers will appear here.</p>:
+      <div className="grid">{waiting.map(v=>{
+        const label=v.title||v.id, on=chosen.includes(v.id)
+        return <article key={v.id} className={on?"selected":""}>
+          <a className="card" href={v.url} target="_blank" rel="noopener noreferrer" title="Open on YouTube">
+            <Cover v={v}/><span className="title" title={label}>{label}</span></a>
+          <input aria-label={"Select "+label} type="checkbox" checked={on}
+            onChange={()=>setPicked(on?chosen.filter(id=>id!==v.id):[...chosen,v.id])}/>
+          <div className="channel">{v.channel||"Channel unknown"}</div>
+          <div className="muted">{short(v.views)} views · {age(v.published,now)}</div>
+          <div className="muted">{short(v.median)} median · {short(v.mean)} avg</div>
+          <div className="review-actions">
+            <button disabled={busy} onClick={()=>act([v.id],"add")}><Plus/>Add</button>
+            <button className="danger" disabled={busy} onClick={()=>act([v.id],"dismiss")}><X/>Dismiss</button>
+          </div>
+        </article>})}</div>}
+  </section>
+}
+
+export function Discovery({sessions,settings,submit,videos,busy}:{sessions:State["sessions"],settings:Settings,submit:Submit,
+    videos:Video[],busy:boolean}){
   const current=sessions.find(s=>s.status==="active"||s.status==="paused")
   return <>
     <h1>Discovery</h1>
+    <Review videos={videos} sessions={sessions} submit={submit} busy={busy}/>
     <section className="panel">
-      <h2>Collect homepage recommendations</h2>
-      <p>In an incognito window, watch a seed video and return to the YouTube homepage. Start discovery in the paired extension. Scroll yourself and collect each round from the same tab.</p>
+      <h2>Scan YouTube recommendations</h2>
+      <p>In an Incognito window, watch a video like the ones you want, then go to the YouTube homepage. Open the Outlier Library extension and click <b>Start auto-scan</b>. It keeps scrolling and collecting until YouTube stops loading new videos (up to {settings.rounds} rounds, {settings.candidates} videos); keep the tab open and in front. Outliers it finds wait above for you to add or dismiss.</p>
       <div className="row">
         <span className="muted">{settings.multiplier}× minimum · {settings.min_views.toLocaleString()} views · {settings.days?settings.days+" days":"Any age"} · {settings.rounds} rounds</span>
         {current&&<><button onClick={()=>submit("discovery",{id:current.id,action:current.status==="active"?"pause":"resume"})}>
@@ -121,8 +170,8 @@ export function Discovery({sessions,settings,submit}:{sessions:State["sessions"]
     </section>
     <h2>Session history</h2>
     {!sessions.length?<p>No discovery sessions yet.</p>:<div className="table-wrap"><table>
-      <thead><tr><th>Started</th><th>Status</th><th>Rounds</th><th>Encountered</th><th>Shortlisted</th><th>Analysed</th>
-      <th>Saved</th><th>Skipped</th><th>Failed</th></tr></thead>
+      <thead><tr><th>Started</th><th>Status</th><th>Rounds</th><th>Seen</th><th>Checked</th><th>Analysed</th>
+      <th>Found</th><th>Skipped</th><th>Failed</th></tr></thead>
       <tbody>{sessions.map(s=><tr key={s.id}>
         <td>{stamp(s.started)}</td><td>{s.status}</td><td>{s.rounds}</td><td>{s.encountered}</td><td>{s.shortlisted}</td>
         <td>{s.analysed}</td><td>{s.saved}</td><td>{s.skipped}</td><td>{s.failed}</td>

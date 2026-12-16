@@ -253,8 +253,8 @@ class Store:
             if job:
                 self.sql("UPDATE jobs SET status='running' WHERE id=?", (job['id'],))
                 self.set('streak', streak+1 if job['kind'] == 'capture' else 0)
-                # Imports wait 3-4 s (jittered); refreshes and discovery keep the configured pace.
-                gap = random.uniform(3, 4) if job['kind'] == 'capture' else self.get('pace', self.settings.interval)
+                # Imports and discoveries wait 3-4 s (jittered); refreshes keep the configured pace.
+                gap = random.uniform(3, 4) if job['kind'] in ('capture', 'discovery') else self.get('pace', self.settings.interval)
                 self.set('next', now + (.2 if self.fixture else gap))
                 return dict(job)
 
@@ -335,7 +335,9 @@ class Store:
         else:
             self.set('failures', 0)
             if not automatic or qualifies(result, now, settings):
-                video = video or pending(key, 'discovery', now)
+                if not video:
+                    # Discoveries wait in Discovery > Review until you add or dismiss them.
+                    video = dict(pending(key, 'discovery', now), review=automatic)
                 video.update(result, status='ready', error=None, refreshed=now)
                 video['smart'] = smart_score(video, self.observations(video['channel_id']), now, settings)
                 if video['raw'] is not None:
@@ -385,6 +387,18 @@ class Store:
             self.save(video)
         return {}
 
+    def review(self, body):
+        """Adds found videos to the library, or dismisses them so discovery will not offer them again."""
+        waiting = [key for key in dict.fromkeys(body.ids) if (self.video(key) or {}).get('review')]
+        if body.action == 'dismiss':
+            self.delete(waiting)
+        else:
+            for key in waiting:
+                video = self.video(key)
+                video['review'] = False
+                self.save(video)
+        return dict(count=len(waiting))
+
     def delete(self, ids):
         """Removes videos with their history, queued jobs and thumbnails. Discovery will not add them back;
         pasting a link adds one again."""
@@ -418,7 +432,7 @@ class Store:
         if self.one("SELECT 1 FROM jobs WHERE kind='refresh'"):
             raise ValueError("A refresh is already in progress. Finish or cancel it first.")
         keys = dict.fromkeys(body.ids) if body.ids is not None else [
-            v['id'] for v in self.library() if not v['archived']]
+            v['id'] for v in self.library() if not v['archived'] and not v.get('review')]
         skipped = 0
         for key in keys:
             v = self.video(key)
@@ -490,6 +504,8 @@ class Store:
                 if s['status'] != 'active' or body.items is None or body.round != s['rounds']+1:
                     raise ValueError('Resume and collect the next round.')
                 self.collect(s, body.items)
+            elif action == 'finish':
+                s['status'] = 'complete'  # the feed ran out; videos already found are still analysed
             elif action == 'stop':
                 s['status'] = 'stopped'
                 s['skipped'] += self.sql("DELETE FROM jobs WHERE kind='discovery' AND session=?", (sid,)).rowcount

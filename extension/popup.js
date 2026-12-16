@@ -21,7 +21,7 @@ function feedback(text, error = false) {
 }
 
 function render() {
-  const {session,settings,history,queue,bound} = current || {};
+  const {session,settings,history,queue,bound,scanning,scanError} = current || {};
   el("connection").textContent = current ? "Connected" : "Disconnected";
   el("connection").classList.toggle("online", !!current);
   el("state").hidden = !!current;
@@ -31,30 +31,34 @@ function render() {
   const paused = session?.status === "paused";
   const open = active || paused;
   el("instructions").textContent = !canCollect
-    ? "Open YouTube Home in Incognito after watching a seed video. Only visible cards are collected."
-    : paused ? "Resume to continue in this tab."
-    : active ? bound ? "Scroll or refresh manually between rounds. Collect only when new videos are visible."
+    ? "Open YouTube Home in Incognito after watching a seed video."
+    : paused ? "Resume to keep scanning in this tab."
+    : active ? bound ? scanning ? "Scanning: scrolling YouTube for you. Keep this tab open and in front; you can close this popup."
+      : "Auto-scan is not running in this tab. Continue to keep scrolling."
     : "Another tab owns this session. Pause to switch tabs."
-    : "Start collects one round of visible videos. Scroll yourself between rounds.";
+    : "Auto-scan keeps scrolling YouTube Home until no new videos load (up to " + (settings?.rounds ?? 20)
+      + " rounds). Found outliers wait in the app's Discovery tab for you to review.";
+  if (scanError) feedback(scanError, true);
   el("start").hidden = open;
-  el("collect").hidden = !active || !bound;
+  el("scan").hidden = !active || !bound || !!scanning;
   el("resume").hidden = !paused;
-  for (const name of ["start","collect","resume"]) el(name).disabled = !current || !canCollect;
+  for (const name of ["start","scan","resume"]) el(name).disabled = !current || !canCollect;
   el("pause").hidden = !active;
   el("stop").hidden = !open && !pendingAnalysis(session);
   el("stop").textContent = pendingAnalysis(session) ? "Stop analysis" : "Stop";
   el("queue").textContent = queue?.paused ? "Extraction paused. Check the library queue." : "";
   el("progress").textContent = session
     ? "Rounds " + session.rounds + (open ? " / " + settings.rounds : "") + " · "
-      + (pendingAnalysis(session) ? "analysing" : session.status) : "";
+      + (scanning ? "scanning" : pendingAnalysis(session) ? "analysing" : session.status) : "";
   el("counts").replaceChildren();
   if (session) {
-    for (const field of ["Encountered","Shortlisted","Analysed","Saved","Skipped","Failed"]) {
+    for (const [field, key] of [["Seen","encountered"],["Checking","shortlisted"],["Analysed","analysed"],
+        ["Found","saved"],["Skipped","skipped"],["Failed","failed"]]) {
       const cell = document.createElement("div");
       const label = document.createElement("dt");
       label.textContent = field;
       const value = document.createElement("dd");
-      value.textContent = session[field.toLowerCase()];
+      value.textContent = session[key];
       cell.append(label, value);
       el("counts").append(cell);
     }
@@ -62,7 +66,7 @@ function render() {
   el("history").hidden = !history?.length;
   el("sessions").replaceChildren(...(history || []).map(s => {
     const line = document.createElement("li");
-    line.textContent = new Date(s.started * 1000).toLocaleString() + " · " + s.status + " · " + s.saved + " saved";
+    line.textContent = new Date(s.started * 1000).toLocaleString() + " · " + s.status + " · " + s.saved + " found";
     return line;
   }));
 }
@@ -98,7 +102,7 @@ async function send(action, poll = false) {
     busy = false;
   }
 }
-for (const name of ["save","state","start","collect","pause","resume","stop"]) {
+for (const name of ["save","state","start","scan","pause","resume","stop"]) {
   el(name).addEventListener("click", () => send(name));
 }
 document.querySelector("form").addEventListener("submit", event => {

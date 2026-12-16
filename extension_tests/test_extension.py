@@ -1,6 +1,7 @@
 """Headless only. No traffic to YouTube or an existing browser profile."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
@@ -22,8 +23,10 @@ EXPECTED = [
 @pytest.fixture(scope="module")
 def browser():
     with TemporaryDirectory(dir=HERE) as profile, sync_playwright() as playwright:
+        # OUTLIER_TEST_BROWSER runs these checks in an installed Chromium-based browser instead of Playwright's own.
+        browser_path = os.environ.get("OUTLIER_TEST_BROWSER")
         ctx = playwright.chromium.launch_persistent_context(
-            profile, channel="chromium", headless=True,
+            profile, **({"executable_path": browser_path} if browser_path else {"channel": "chromium"}), headless=True,
             args=[f"--disable-extensions-except={EXT}", f"--load-extension={EXT}",
                   "--disable-background-networking"])
 
@@ -51,6 +54,9 @@ def test_visible_homepage_parser(browser):
     page.goto(HOME)
     assert page.evaluate(fn, 500) == EXPECTED
     assert page.evaluate(fn, 1) == EXPECTED[:1]
+    # Auto-scan counts every loaded card, including ones scrolled past, but never hidden ones.
+    loaded = page.evaluate("([fn]) => (0, eval)('(' + fn + ')')(500, true)", [fn])
+    assert loaded == EXPECTED + [{"id": "AbCdEfghI_A", "views": None, "days": None}]
     page.goto(WATCH)
     assert page.evaluate(fn, 500) is None
     page.close()
@@ -184,16 +190,18 @@ def test_unpacked_to_real_fixture(browser, library):
     home = create_popup(HOME)
     expect(home.locator("#connection")).to_have_text("Connected")
     home.locator("#start").click()
-    expect(home.locator("#progress")).to_contain_text("1 / 6 · active")
+    expect(home.locator("#progress")).to_contain_text("· scanning")
     expect(home.locator("#counts dd")).to_have_count(6)
+    # Auto-scan scrolls and collects the next round by itself, with no further clicks.
+    expect(home.locator("#progress")).to_contain_text("2 / 20 · scanning", timeout=15000)
     home.locator("#pause").click()
     expect(home.locator("#progress")).to_contain_text("paused")
     home.reload()
     expect(home.locator("#progress")).to_contain_text("paused")
+    expect(home.locator("#feedback")).to_have_text("")  # pausing is not an error
     home.locator("#resume").click()
-    expect(home.locator("#progress")).to_contain_text("active")
-    home.locator("#collect").click()
-    expect(home.locator("#progress")).to_contain_text("2 / 6 · active")
+    expect(home.locator("#progress")).to_contain_text("scanning")
+    expect(home.locator("#progress")).to_contain_text("3 / 20 · scanning", timeout=15000)
     expect(home.locator("#counts dd").nth(3)).to_have_text("2", timeout=10000)
     home.locator("#stop").click()
     expect(home.locator("#progress")).to_contain_text("stopped")
@@ -201,8 +209,8 @@ def test_unpacked_to_real_fixture(browser, library):
         session = library.sessions()[0]
         assert session["encountered"] == 3 and session["skipped"] == 1
         assert session["shortlisted"] == session["analysed"] == session["saved"] == 2
-        assert {v["id"]:v["source"] for v in library.library()} == {
-            "AbCdEfghI_0":"extension", "AbCdEfghI_1":"discovery", "AbCdEfghI_2":"discovery"
-        }
+        assert {v["id"]:(v["source"], v.get("review")) for v in library.library()} == {
+            "AbCdEfghI_0":("extension", None), "AbCdEfghI_1":("discovery", True), "AbCdEfghI_2":("discovery", True)
+        }  # found videos wait for review instead of joining the library
     assert not errors
     home.close()
