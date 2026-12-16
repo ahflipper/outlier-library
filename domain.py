@@ -183,6 +183,7 @@ class Guideline(Model):
     id: str | None = Field(None, pattern=IdeaID)
     name: str = Field('', max_length=300)
     text: str = Field('', max_length=500000)
+    locked: bool = False
 
 
 class IdeaRef(Model):

@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from "react"
-import {Check, Copy, FileUp, Plus, ScrollText, Trash2} from "lucide-react"
+import {Check, Copy, FileUp, Lock, LockOpen, Plus, ScrollText, Trash2} from "lucide-react"
 import {request, type Guideline, type State} from "./api"
 import {copyText} from "./transfer"
 
@@ -22,10 +22,19 @@ export function Guidelines({state,failed}:Props){
     pending.current.delete(id)
     timers.current.delete(id)
     if(!g) return
-    chain.current=chain.current.then(()=>request("guideline",{id,name:g.name,text:g.text}))
+    chain.current=chain.current.then(()=>request("guideline",{id,name:g.name,text:g.text,locked:!!g.locked}))
       .then(()=>undefined,(e:unknown)=>failed("Guideline not saved: "+(e instanceof Error?e.message:"try again")))
   }
+  /** Locking saves at once, so the lock never waits behind the typing delay. */
+  function setLocked(g:Guideline,locked:boolean){
+    const next={...g,locked}
+    setList(all=>all.map(x=>x.id===g.id?next:x))
+    clearTimeout(timers.current.get(g.id))
+    pending.current.set(g.id,next)
+    persist(g.id)
+  }
   function change(g:Guideline){
+    if(g.locked) return
     setList(all=>all.map(x=>x.id===g.id?g:x))
     pending.current.set(g.id,g)
     clearTimeout(timers.current.get(g.id))
@@ -75,16 +84,18 @@ export function Guidelines({state,failed}:Props){
         <button className="primary" onClick={()=>create()} aria-label="New guideline" title="New guideline"><Plus/>New</button></div>
       {list.map(g=><button key={g.id} className={g.id===current.id?"current":""} aria-current={g.id===current.id||undefined}
         onClick={()=>setOpenId(g.id)}>
-        <b>{g.name.trim()||"Untitled guideline"}</b><span>{g.text.trim()?words(g.text):"Empty"}</span>
+        <b>{g.locked&&<Lock className="lock"/>}{g.name.trim()||"Untitled guideline"}</b><span>{g.text.trim()?words(g.text):"Empty"}</span>
       </button>)}
       <div className="idea-list-foot">{importButton}</div>
     </aside>
-    <GuidelinePage key={current.id} guideline={current} change={change} remove={()=>remove(current)} failed={failed}/>
+    <GuidelinePage key={current.id} guideline={current} change={change} remove={()=>remove(current)} failed={failed}
+      lock={locked=>setLocked(current,locked)}/>
   </div>
 }
 
-function GuidelinePage({guideline,change,remove,failed}:{guideline:Guideline,change:(g:Guideline)=>void,
-    remove:()=>void,failed:(message:string)=>void}){
+function GuidelinePage({guideline,change,remove,failed,lock}:{guideline:Guideline,change:(g:Guideline)=>void,
+    remove:()=>void,failed:(message:string)=>void,lock:(locked:boolean)=>void}){
+  const locked=!!guideline.locked
   const [copied,setCopied]=useState(false)
   const timer=useRef<number>(undefined)
   useEffect(()=>()=>clearTimeout(timer.current),[])
@@ -94,18 +105,20 @@ function GuidelinePage({guideline,change,remove,failed}:{guideline:Guideline,cha
     clearTimeout(timer.current)
     timer.current=window.setTimeout(()=>setCopied(false),2500)
   }
-  return <div className="guideline">
+  return <div className={"guideline"+(locked?" locked":"")}>
     <div className="guideline-head">
       <input className="title-input" aria-label="Guideline name" placeholder="Untitled guideline" value={guideline.name}
-        onChange={e=>change({...guideline,name:e.target.value})}/>
+        readOnly={locked} onChange={e=>change({...guideline,name:e.target.value})}/>
       <div className="row">
         <button className="primary" disabled={!guideline.text.trim()} onClick={copy}>
           {copied?<><Check/>Copied</>:<><Copy/>Copy</>}</button>
-        <button className="icon" aria-label="Delete guideline" title="Delete guideline" onClick={remove}><Trash2/></button>
+        <button onClick={()=>lock(!locked)} title={locked?"Allow editing again":"Stop this guideline being edited or deleted"}>
+          {locked?<><LockOpen/>Unlock</>:<><Lock/>Lock</>}</button>
+        {!locked&&<button className="icon" aria-label="Delete guideline" title="Delete guideline" onClick={remove}><Trash2/></button>}
       </div>
     </div>
     <textarea aria-label="Guideline text" placeholder="Paste or write the guideline here. It saves as you type."
-      value={guideline.text} onChange={e=>change({...guideline,text:e.target.value})}/>
-    <p className="muted">{words(guideline.text)} · Saved automatically</p>
+      readOnly={locked} value={guideline.text} onChange={e=>change({...guideline,text:e.target.value})}/>
+    <p className="muted">{words(guideline.text)} · {locked?"Locked: unlock to edit or delete":"Saved automatically"}</p>
   </div>
 }

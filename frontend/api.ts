@@ -22,7 +22,7 @@ export type Idea = {
   id:string, topic:string, description:string, notes:string, titles:string[], thumbnails:string[],
   outliers:IdeaOutlier[], shots:string[], created:number, updated:number
 }
-export type Guideline = {id:string, name:string, text:string, created:number, updated:number}
+export type Guideline = {id:string, name:string, text:string, locked?:boolean, created:number, updated:number}
 export type InboxFile = {name:string, size:number, modified:number, key:string}
 export type State = {videos:Video[],queue:Queue,settings:Settings,sessions:Session[],ideas:Idea[],inbox:InboxFile[],guidelines?:Guideline[]}
 

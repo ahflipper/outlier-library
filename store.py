@@ -155,7 +155,10 @@ class Store:
             old = self.one('SELECT doc FROM guidelines WHERE id=?', doc['id'])
             if not old:
                 raise ValueError('This guideline was deleted.')
-            doc['created'] = json.loads(old)['created']
+            old = json.loads(old)
+            if old.get('locked') and doc['locked'] and (doc['name'], doc['text']) != (old['name'], old['text']):
+                raise ValueError('This guideline is locked. Unlock it to edit.')
+            doc['created'] = old['created']
         else:
             doc['id'] = secrets.token_hex(8)
             doc['created'] = now
@@ -165,6 +168,9 @@ class Store:
         return doc
 
     def delete_guideline(self, key):
+        old = self.one('SELECT doc FROM guidelines WHERE id=?', key)
+        if old and json.loads(old).get('locked'):
+            raise ValueError('This guideline is locked. Unlock it to delete.')
         self.sql('DELETE FROM guidelines WHERE id=?', (key,))
         return {}
 

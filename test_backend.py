@@ -303,6 +303,12 @@ def test_guidelines(db):
     assert [g['id'] for g in c.get('/api/state').json()['guidelines']] == [made['id']]
     assert c.post('/api/guideline', json=dict(id=other['id'], name='Gone')).status_code == 400
     assert c.post('/api/guideline', json=dict(name='x', extra=1)).status_code == 422
+    locked = c.post('/api/guideline', json=dict(id=made['id'], name='Titles v2', text='Shorter.', locked=True)).json()
+    assert locked['locked']
+    assert c.post('/api/guideline', json=dict(id=made['id'], name='Titles v2', text='Changed', locked=True)).status_code == 400
+    assert c.post('/api/guideline/delete', json=dict(id=made['id'])).status_code == 400
+    unlocked = c.post('/api/guideline', json=dict(id=made['id'], name='Titles v2', text='Shorter.', locked=False)).json()
+    assert not unlocked['locked'] and c.post('/api/guideline/delete', json=dict(id=made['id'])).status_code == 200
 
 
 def test_backup(db,tmp_path):
